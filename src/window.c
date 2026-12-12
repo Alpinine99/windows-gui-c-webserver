@@ -1,0 +1,167 @@
+#include <windows.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <app.h>
+
+#define IDC_CONSOLE_OUTPUT 101
+
+static HWND hConsoleEdit		= NULL;
+static HFONT hMonoFont			= NULL;
+static HBRUSH hDarkBrush		= NULL;
+
+void exitError(const char* context);
+void printConsole(HWND hEdit, char* text);
+LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
+
+int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR args, int ncmdshow) {
+	// define window class
+	WNDCLASSW wc = {0};
+	wc.hbrBackground = (HBRUSH) COLOR_WINDOW;
+	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+	wc.hInstance = hInst;
+	wc.lpszClassName = L"main-win-class";
+	wc.lpfnWndProc = win_callback;
+
+	// register window class
+	if (!RegisterClassW(&wc)) exitError("Could not register window class");
+
+	// load initial settings
+	int width = WIN_WIDTH, height = WIN_HEIGHT, pos_x = inititial_pos_x, pos_y = inititial_pos_y;
+	AppCache *cache = (AppCache*) malloc(sizeof(AppCache));
+	if (cache) {
+		loadCache(cache);
+		width = cache->initial_w;
+		height = cache->initial_h;
+		pos_x = cache->lastp_x;
+		pos_y = cache->lastp_y;
+	}
+
+	HWND hwnd = CreateWindowW(
+		L"main-win-class", L"main", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+		 pos_x, pos_y, width, height, NULL, NULL, NULL, NULL
+	);
+
+	if (cache) free(cache);
+	PostMessageA(hwnd, WM_START_APP, 0, (LPARAM)args);
+
+	MSG msg;
+	BOOL ret;
+	while ((ret = GetMessageW(&msg, NULL, 0, 0)) != 0) {
+		if (ret == -1) exitError("invalid command");
+		TranslateMessage(&msg);
+		DispatchMessage(&msg);
+	}
+
+	return (int) msg.wParam;
+}
+
+void exitError(const char* context) {
+	MessageBox(NULL, context, "Fatal error", MB_OK | MB_ICONERROR);
+	ExitProcess(1);
+}
+
+void printConsole(HWND hEdit, char* text) {
+	int len = GetWindowTextLengthA(hEdit);
+	// move cursor to end of line
+	SendMessageA(hEdit, EM_SETSEL, (WPARAM)len, (LPARAM)len);
+	// insert new text
+	SendMessageA(hEdit, EM_REPLACESEL, FALSE, (LPARAM)text);
+}
+
+LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
+	switch (msg) {
+		case WM_CREATE: {
+			HINSTANCE hInst = ((LPCREATESTRUCTA) lp)->hInstance;
+			hDarkBrush = CreateSolidBrush(WIN_BG_COLOR);
+			hMonoFont = CreateFontA(
+				-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, WIN_FONT);
+
+			// load initial settings
+			int width = WIN_WIDTH, height = WIN_HEIGHT;
+			AppCache *cache = (AppCache*) malloc(sizeof(AppCache));
+			if (cache) {
+				loadCache(cache);
+				width = cache->initial_w;
+				height = cache->initial_h;
+			}
+
+			// create multiline ro edit
+			hConsoleEdit = CreateWindowExA(
+				WS_EX_CLIENTEDGE, "EDIT", "", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
+				pad, pad, width-(pad*2)-60, height-(pad*2)-40, hwnd, (HMENU) IDC_CONSOLE_OUTPUT, hInst, NULL
+			);
+
+			// increase default text limit
+			SendMessageA(hConsoleEdit, EM_SETLIMITTEXT, 0, 0);
+			SendMessageA(hConsoleEdit, WM_SETFONT, (WPARAM) hMonoFont, TRUE);
+			if (cache) free(cache);
+			return 0;
+		}
+
+		case WM_START_APP: {
+			printConsole(hConsoleEdit, "App initializing ... \r\n");
+			if (startApp(hwnd, (void*)lp) != 0) {
+				exitError("Failed to launch application");
+			}			
+			return 0;
+		}
+
+		case WM_SIZE: {
+			int w = LOWORD(lp), h = HIWORD(lp);
+			MoveWindow(hConsoleEdit, pad, pad, w-(pad*2), h-(pad*2), TRUE);
+			AppCache *cache = (AppCache*) malloc(sizeof(AppCache));
+			if (cache) {
+				loadCache(cache);
+				cache->initial_w = w;
+				cache->initial_h = h;
+				storeCache(cache);
+				free(cache);
+			}
+			return 0;
+		}
+		
+		case WM_MOVE: {
+			int x = LOWORD(lp), y = HIWORD(lp);
+			AppCache *cache = (AppCache*) malloc(sizeof(AppCache));
+			if (cache) {
+				loadCache(cache);
+				cache->lastp_x = x;
+				cache->lastp_y = y;
+				storeCache(cache);
+				free(cache);
+			}
+			return 0;
+		}
+
+		case WM_CTLCOLORSTATIC: {
+			HDC hdc = (HDC) wp;
+			HWND hCtrl = (HWND) lp;
+
+			if (hCtrl == hConsoleEdit) {
+				SetTextColor(hdc, WIN_FG_COLOR);
+				SetBkColor(hdc, WIN_BG_COLOR);
+				return (INT_PTR) hDarkBrush;
+			}
+			break;
+		}
+
+		case WM_APP_MSG_LINE: {
+			char *text = (char*)lp;
+			printConsole(hConsoleEdit, text);
+			free(text);
+			return 0;
+		}
+
+		case WM_DESTROY: {
+			// int ans = MessageBox(NULL, "Do your really wanna exit?", "exit", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2);
+			// if (ans == IDYES) {
+				stopApp();
+				if (hMonoFont) DeleteObject(hMonoFont);
+				if (hDarkBrush) DeleteObject(hDarkBrush);
+				PostQuitMessage(0);
+			// }
+			return 0;
+		}
+	}
+	return DefWindowProcW(hwnd, msg, wp, lp);	
+}
