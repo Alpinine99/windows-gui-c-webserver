@@ -21,5 +21,12 @@
 #define DEFAULT_BIND_ADDRESS "127.0.0.1"
 #define DEFAULT_SERVER_NAME "local-file-server"
 #define DEFAULT_SERVE_PATH "."
+#define MAX_SERVER_NAME_LEN 30
 #define NAME "winwebs"
+
+// config keys
+#define KEY_PORT					"PORT="
+#define KEY_BIND_ADDRESS	"BIND="
+#define KEY_SERVER_NAME		"NAME="
+#define KEY_PATH					"PATH="
 

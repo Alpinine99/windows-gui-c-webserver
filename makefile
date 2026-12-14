@@ -1,6 +1,6 @@
 CC := gcc
 
-CC_FLAGS := -Iinclude
+CC_FLAGS := -Iinclude -DNDEBUG=0
 LD_FLAGS := -mwindows
 
 all: build/main
