@@ -26,8 +26,8 @@ int startApp(HWND hwnd, void *arg) {
 
 	char *arguments = (char*) arg;
 #if NDEBUG != 1
-	char *text = (char*) malloc(128);
-	snprintf(text, 128, DEBUG_TAG "arguments=%s\r\n", arguments);
+	char *text = (char*) malloc(256);
+	snprintf(text, 256, DEBUG_TAG "arguments=%s\r\n", arguments);
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)text);
 #endif
 
@@ -36,7 +36,7 @@ int startApp(HWND hwnd, void *arg) {
 	char* tok = strtok(arguments, sep);
 	int i=0;
 	while (tok) {
-		char status[128] = {0};
+		char status[256] = {0};
 		if (strncmp(tok, FLAG_HELP, strlen(FLAG_HELP)) == 0) {
 			// help command
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)helpPage());
@@ -50,11 +50,11 @@ int startApp(HWND hwnd, void *arg) {
 			}
 			config->port = atoi(port);
 			if (config->port <= 0 || config->port > 65535) {
-				snprintf(status, 128, FLAG_PORT ":- invalid port: '%d', port must be an integer in the range 1-65535", config->port);
+				snprintf(status, 256, FLAG_PORT ":- invalid port: '%d', port must be an integer in the range 1-65535", config->port);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
 			}
-			snprintf(status, 128, "PORT=%d", config->port);
+			snprintf(status, 256, "PORT=%d", config->port);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else if (strncmp(tok, FLAG_BIND, strlen(FLAG_BIND)) == 0) {
 			// bind address
@@ -73,11 +73,11 @@ int startApp(HWND hwnd, void *arg) {
 			} else if (strncmp(addr, "0.0.0.0", strlen("0.0.0.0")) == 0) { 
 				config->address = "0.0.0.0";
 			} else {
-				snprintf(status, 128, FLAG_BIND ":- invalid bind address: '%s', valid addresses (localhost,127.0.0.1,0.0.0.0)", addr);
+				snprintf(status, 256, FLAG_BIND ":- invalid bind address: '%s', valid addresses (localhost,127.0.0.1,0.0.0.0)", addr);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
 			}
-			snprintf(status, 128, "ADDRESS=%s", config->address);
+			snprintf(status, 256, "ADDRESS=%s", config->address);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else if (strncmp(tok, FLAG_PATH, strlen(FLAG_PATH)) == 0) {
 			// handle path
@@ -97,18 +97,18 @@ int startApp(HWND hwnd, void *arg) {
 				CP_ACP, 0, path, -1,
 				config->path, MAX_PATH
 			) == 0) {
-				snprintf(status, 128, FLAG_PATH ":- invalid path: %s, conversion failed", path);
+				snprintf(status, 256, FLAG_PATH ":- invalid path: %s, conversion failed", path);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
 			}
 
 			DWORD attrs = GetFileAttributesW(config->path);
 			if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
-				snprintf(status, 128, FLAG_PATH ":- invalid directory specified: '%s', use . for current directory", path);
+				snprintf(status, 256, FLAG_PATH ":- invalid directory specified: '%s', use . for current directory", path);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
 			}
-			snprintf(status, 128, "PATH=%s", path);
+			snprintf(status, 256, "PATH=%s", path);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else if (strncmp(tok, FLAG_NAME, strlen(FLAG_NAME)) == 0) {
 			// handle server name
@@ -127,14 +127,14 @@ int startApp(HWND hwnd, void *arg) {
 			}
 
 			if (strlen(config->serverName) > MAX_SERVER_NAME_LEN) {
-				snprintf(status, 128, FLAG_NAME ":- invalid server name: %s, server name maximum length is: %d", config->serverName, MAX_SERVER_NAME_LEN);
+				snprintf(status, 256, FLAG_NAME ":- invalid server name: %s, server name maximum length is: %d", config->serverName, MAX_SERVER_NAME_LEN);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
 			}
-			snprintf(status, 128, "SERVER_NAME=%s", config->serverName);
+			snprintf(status, 256, "SERVER_NAME=%s", config->serverName);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else {
-			snprintf(status, 128, "%s:- unknown flag", tok);
+			snprintf(status, 256, "%s:- unknown flag", tok);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 			return 1;
 		}
@@ -205,12 +205,12 @@ unsigned __stdcall App(void *arg) {
 	int i = 1;
 	while (!stopProcess) {
 		Sleep(10000);
-		char *msg = (char*) malloc(128);
-		snprintf(msg, 128, INFO_TAG "new updates %d\r\n", i++);
+		char *msg = (char*) malloc(256);
+		snprintf(msg, 256, INFO_TAG "new updates %d\r\n", i++);
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)msg);
 	}
-	char *msg = (char*) malloc(128);
-	snprintf(msg, 128, INFO_TAG "exiting as per user command ... \r\n");
+	char *msg = (char*) malloc(256);
+	snprintf(msg, 256, INFO_TAG "exiting as per user command ... \r\n");
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)msg);
 	free(config);
 	return 0;
@@ -228,7 +228,7 @@ int loadConfig(config_t* config) {
 		char *line = _line;
 		line[strlen(line)-1] = '\0';
 #if NDEBUG != 1
-		char *s = (char*) malloc(1024 + 128);
+		char *s = (char*) malloc(1024 + 256);
 		snprintf(s, 1024 + 128, DEBUG_TAG CONFIGFILE "[%d]:- config line: '%s'\r\n", lineNo, line);
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)s);
 #endif
