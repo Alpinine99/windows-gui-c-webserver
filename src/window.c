@@ -37,15 +37,17 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR args, int ncmdsho
 	}
 
 	HWND hwnd = CreateWindowW(
-		L"main-win-class", L"main", WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+		L"main-win-class", L""NAME, WS_OVERLAPPEDWINDOW | WS_VISIBLE,
 		 pos_x, pos_y, width, height, NULL, NULL, NULL, NULL
 	);
 
 	if (cache) free(cache);
+	// start the app with passed arguments
 	PostMessageA(hwnd, WM_START_APP, 0, (LPARAM)args);
 
 	MSG msg;
 	BOOL ret;
+	// window eventlistener and dispatcher
 	while ((ret = GetMessageW(&msg, NULL, 0, 0)) != 0) {
 		if (ret == -1) exitError("invalid command");
 		TranslateMessage(&msg);
@@ -165,3 +167,4 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 	}
 	return DefWindowProcW(hwnd, msg, wp, lp);	
 }
+

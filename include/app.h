@@ -11,5 +11,5 @@ typedef struct {
 int startApp(HWND hwnd, void *arg);
 void storeCache(AppCache *cache);
 void loadCache(AppCache *cache);
-void stopApp();
+void stopApp(void);
 
