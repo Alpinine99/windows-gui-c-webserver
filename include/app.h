@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <ctype.h>
+#include <time.h>
 
 // common definitions
 #include <defs.h>
@@ -49,6 +50,7 @@ void storeCache(AppCache *cache);
 void loadCache(AppCache *cache);
 
 // formatter.c
+char* timestamp(void);
 char* helpPage(void);
 char* error(char* context);
 char* configSuccessful(char* context);

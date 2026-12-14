@@ -15,8 +15,10 @@ int startApp(HWND hwnd, void *arg) {
 	char *arguments = (char*) arg;
 #if NDEBUG != 1
 	char *text = (char*) malloc(256);
-	snprintf(text, 256, DEBUG_TAG "arguments=%s\r\n", arguments);
+	char *ts = timestamp();
+	snprintf(text, 256, "%s " DEBUG_TAG "arguments=%s\r\n", ts, arguments);
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)text);
+	free(ts);
 #endif
 
 	// interpret arguments
@@ -163,8 +165,10 @@ unsigned __stdcall App(void *arg) {
 	while (!stopProcess) {
 		Sleep(10000);
 		char *msg = (char*) malloc(256);
-		snprintf(msg, 256, INFO_TAG "new updates %d\r\n", i++);
+		char *ts = timestamp();
+		snprintf(msg, 256, "%s " INFO_TAG "new updates %d\r\n", ts, i++);
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)msg);
+		free(ts);
 	}
 	char *msg = (char*) malloc(256);
 	snprintf(msg, 256, INFO_TAG "exiting as per user command ... \r\n");
