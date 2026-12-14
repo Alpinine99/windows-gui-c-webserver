@@ -17,7 +17,7 @@
 #define WM_APP_MSG_LINE (WM_APP + 1)
 #define WM_START_APP (WM_APP + 2)
 
-#define DEFAULT_PORT 8080
+#define DEFAULT_PORT 6200
 #define DEFAULT_BIND_ADDRESS "127.0.0.1"
 #define DEFAULT_SERVER_NAME "local-file-server"
 #define DEFAULT_SERVE_PATH "."

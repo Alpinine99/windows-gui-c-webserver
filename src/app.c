@@ -160,14 +160,14 @@ void stopApp(void) {
 }
 
 char* error(char* context) {
-	char* s = (char*) malloc(256);
-	snprintf(s, 256, ERROR_TAG "ERROR: %s, use " FLAG_HELP " flag for help\r\n", context);
+	char* s = (char*) malloc(256 + 128);
+	snprintf(s, 256 + 128, ERROR_TAG "ERROR: %s, use " FLAG_HELP " flag for help\r\n", context);
 	return s;
 }
 
 char* configSuccessful(char* context) {
-	char* s = (char*) malloc(256);
-	snprintf(s, 256, INFO_TAG "config loaded %s\r\n", context);
+	char* s = (char*) malloc(256 + 128);
+	snprintf(s, 256 + 128, INFO_TAG "config loaded %s\r\n", context);
 	return s;
 }
 
@@ -351,11 +351,12 @@ int generateConfig(config_t* config) {
 		"# Thanks for using " NAME " please do leave a feed back to help on improvements\n"
 		"# \n"
 		"# NOTE: the only acceptable format is KEY=VALUE and or KEY=\"VALUE\" for path,bind and name\n"
+		"\n"
 		KEY_PORT					"%d\n"
 		KEY_BIND_ADDRESS	"\"" DEFAULT_BIND_ADDRESS	"\"\n"
 		KEY_PATH					"\"" DEFAULT_SERVE_PATH		"\"\n"
-		KEY_SERVER_NAME		"\"" DEFAULT_SERVER_NAME	"\"\n",
-		DEFAULT_PORT
+		KEY_SERVER_NAME		"\"" DEFAULT_SERVER_NAME	"\"\n"
+		"\n", DEFAULT_PORT
 	);
 	fwrite(conf, 1, strlen(conf), file);
 	fclose(file);
