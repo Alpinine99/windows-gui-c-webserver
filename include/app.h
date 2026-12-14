@@ -1,7 +1,17 @@
 #pragma once
 
-#include <defs.h>
 #include <windows.h>
+#include <process.h>
+
+// common across app.c and cache-config.c
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <string.h>
+#include <ctype.h>
+
+// common definitions
+#include <defs.h>
 
 #define FLAG_HELP "--help"
 #define FLAG_PORT "--port"
@@ -28,8 +38,18 @@ typedef struct {
 	char* 	serverName;
 } config_t;
 
+// app.c
 int startApp(HWND hwnd, void *arg);
+void stopApp(void);
+
+// cache-config.c
+int loadConfig(config_t* config);
+int generateConfig(config_t* config);
 void storeCache(AppCache *cache);
 void loadCache(AppCache *cache);
-void stopApp(void);
+
+// formatter.c
+char* helpPage(void);
+char* error(char* context);
+char* configSuccessful(char* context);
 

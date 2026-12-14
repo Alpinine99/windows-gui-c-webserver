@@ -3,9 +3,12 @@ CC := gcc
 CC_FLAGS := -Iinclude -DNDEBUG=0
 LD_FLAGS := -mwindows
 
+SOURCES := $(wildcard src/*.c)
+OBJECTS := $(SOURCES:src/%.c=build/%.o)
+
 all: build/main
 
-build/main: build/window.o build/app.o
+build/main: $(OBJECTS)
 	$(CC) -o $@ $^ $(LD_FLAGS)
 
 build/%.o: src/%.c | build
