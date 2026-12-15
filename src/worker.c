@@ -3,7 +3,7 @@
 
 
 req_header_t* parseHeader(char* reqBuf);
-void logHeader(req_header_t* header, HWND hwnd);
+char* formatHeader(req_header_t* header);
 char* cleanSpace(char* s);
 
 
@@ -25,7 +25,8 @@ unsigned __stdcall worker(void* a) {
 
 		// header parsing
 		req_header_t* header = parseHeader(reqBuf);
-		logHeader(header, config->hwnd);
+		logBuf = formatHeader(header);
+		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logBuf);
 
 		char resp[] = "HTTP/1.0 200 \r\n"
 									"Content-Type: text/html; charset=UTF-8\r\n\r\n"
@@ -54,7 +55,7 @@ char* cleanSpace(char* s) {
 	return s;
 }
 
-void logHeader(req_header_t* header, HWND hwnd) {
+char* formatHeader(req_header_t* header) {
 	char* buf = (char*) malloc(1024 + 512);
 	snprintf(buf, 1024 + 511, 
 		"---------- header ----------\r\n"
@@ -70,19 +71,26 @@ void logHeader(req_header_t* header, HWND hwnd) {
 		header->method, header->path, header->version, 
 		header->host, header->accept, header->referer, header->userAgent, header->options
 	);
-	PostMessageA(hwnd, WM_APP_MSG_LINE, 0, (LPARAM)buf);
+	return buf;
 }
 
 req_header_t* parseHeader(char* reqBuf) {
 	req_header_t* header = (req_header_t*) malloc(sizeof(req_header_t));
-	header->options = NULL;
+	header->method		= NULL;
+	header->path			= NULL;
+	header->version		= NULL;
+	header->host			= NULL;
+	header->referer		= NULL;
+	header->accept		= NULL;
+	header->userAgent	= NULL;
+	header->options		= NULL;
 	
 	const char *del = "\r\n";
 	char *ctx;
 	// strtok_s(char *_Str,const char *_Delim,char **_Context)
 	char *method_path_version = strdup(strtok_s(reqBuf, del, &ctx));
 	char *tok = strtok_s(NULL, del, &ctx);
-	char* cln;
+	char *cln;
 	while (tok) {
 		if (strncasecmp(tok, key_host, strlen(key_host)) == 0) {
 			tok += strlen(key_host);
