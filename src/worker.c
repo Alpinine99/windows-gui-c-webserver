@@ -77,9 +77,11 @@ req_header_t* parseHeader(char* reqBuf) {
 	req_header_t* header = (req_header_t*) malloc(sizeof(req_header_t));
 	header->options = NULL;
 	
-	const char* del = "\r\n";
-	char *method_path_version = strdup(strtok(reqBuf, del));
-	char *tok = strtok(NULL, del);
+	const char *del = "\r\n";
+	char *ctx;
+	// strtok_s(char *_Str,const char *_Delim,char **_Context)
+	char *method_path_version = strdup(strtok_s(reqBuf, del, &ctx));
+	char *tok = strtok_s(NULL, del, &ctx);
 	char* cln;
 	while (tok) {
 		if (strncasecmp(tok, key_host, strlen(key_host)) == 0) {
@@ -114,12 +116,12 @@ req_header_t* parseHeader(char* reqBuf) {
 			}
 			snprintf(header->options + offset, size, "%s\r\n", tok);
 		}
-		tok = strtok(NULL, del);
+		tok = strtok_s(NULL, del, &ctx);
 	}
 
-	header->method = strdup(strtok(method_path_version, " "));
-	header->path = strdup(strtok(NULL, " "));
-	header->version = strdup(strtok(NULL, " "));
+	header->method = strdup(strtok_s(method_path_version, " ", &ctx));
+	header->path = strdup(strtok_s(NULL, " ", &ctx));
+	header->version = strdup(strtok_s(NULL, " ", &ctx));
 	free(method_path_version);
 
 	return header;
