@@ -1,7 +1,8 @@
-#include <windows.h>
+#include <app.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <app.h>
+
+#include <windows.h>
 
 #define IDC_CONSOLE_OUTPUT 101
 
@@ -100,14 +101,6 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 			return 0;
 		}
 
-		case WM_START_APP: {
-			printConsole(hConsoleEdit, "App initializing ... \r\n");
-			if (startApp(hwnd, (void*)lp) != 0) {
-				exitError("Failed to launch application");
-			}			
-			return 0;
-		}
-
 		case WM_SIZE: {
 			int w = LOWORD(lp), h = HIWORD(lp);
 			MoveWindow(hConsoleEdit, pad, pad, w-(pad*2), h-(pad*2), TRUE);
@@ -145,6 +138,20 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 				return (INT_PTR) hDarkBrush;
 			}
 			break;
+		}
+
+		case WM_START_APP: {
+			printConsole(hConsoleEdit, "App initializing ... \r\n");
+			if (startApp(hwnd, (void*)lp) != 0) {
+				exitError("Failed to launch application");
+			}			
+			return 0;
+		}
+
+		case WM_APP_RUNTIME_ERROR: {
+			printConsole(hConsoleEdit, (char*) lp);
+			exitError("Runtime error exiting ...");
+			return 0;
 		}
 
 		case WM_APP_MSG_LINE: {

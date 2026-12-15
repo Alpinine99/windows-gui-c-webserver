@@ -1,5 +1,8 @@
 #pragma once
 
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
 #include <windows.h>
 #include <process.h>
 
@@ -52,6 +55,9 @@ void loadCache(AppCache *cache);
 // formatter.c
 char* timestamp(void);
 char* helpPage(void);
+char* runtimeError(char* context);
+char* logInfo(char* context);
+char* logWarning(char* context);
 char* error(char* context);
 char* configSuccessful(char* context);
 
