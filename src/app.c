@@ -1,4 +1,5 @@
 #include <app.h>
+#include <worker.h>
 
 unsigned __stdcall App(void *arg);
 static volatile bool stopProcess = false;
@@ -209,6 +210,7 @@ unsigned __stdcall App(void *arg) {
 
 	while (!stopProcess) {
 		// webserver
+		static int id = 101;
 		struct sockaddr_in caddr = {0};
 		socklen_t len = sizeof(caddr);
 		SOCKET client = accept(server, (struct sockaddr*) &caddr, &len);
@@ -219,44 +221,36 @@ unsigned __stdcall App(void *arg) {
 			continue;
 		}
 		
+		worker_params_t* param = (worker_params_t*) malloc(sizeof(worker_params_t));	
+		param->id = id;
+		param->sock = client;
+		param->config = config;
+		InetNtopA(AF_INET, &caddr.sin_addr, param->ip, INET_ADDRSTRLEN);
+
 		// log connection
-		char ip[INET_ADDRSTRLEN] = {0};
-		InetNtopA(AF_INET, &caddr.sin_addr, ip, INET_ADDRSTRLEN);
 		logBuf = (char*) malloc(128);
-		snprintf(logBuf, 128, "new connection %s:%d", ip, ntohs(caddr.sin_port));
+		snprintf(logBuf, 128, "new connection %s:%d", param->ip, ntohs(caddr.sin_port));
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
 
-		// handle request
-		int n;
-		char reqBuf[1024] = {0};
-		if ((n = recv(client, reqBuf, sizeof(reqBuf), 0)) <= 0) {
-			logBuf = (char*) malloc(128);
-			if (n == 0) snprintf(logBuf, 128, "recv: client disconnected");
-			else snprintf(logBuf, 128, "recv: %d", WSAGetLastError());
-			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
+		// spin worker
+		uintptr_t hThread = _beginthreadex(
+			NULL, 0, worker, param, 0, NULL
+		);
+
+		if (hThread != 0) {
+			logBuf = (char*) malloc(256);
+			snprintf(logBuf, 256, "worker started for %s, id=%d", param->ip, param->id);
+			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
+			CloseHandle((HANDLE) hThread);
+			id++;
 		} else {
-			reqBuf[n] = '\0';
-			logBuf = (char*) malloc(1024 + 512);
-			snprintf(logBuf, 1024 + 512, 
-				"----------- request body -----------\r\n"
-				"%s\r\n"
-				"------------------------------------\r\n",
-				reqBuf
-			);
-			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logBuf);
-
-			char resp[] = "HTTP/1.0 200 \r\n"
-										"Content-Type: text/html; charset=UTF-8\r\n\r\n"
-										"<h1><strong>Hello</strong>, This is a simple test site !!! </h1>";
-			n = send(client, resp, sizeof(resp)-1, 0);
-			if (n == SOCKET_ERROR) {
-				logBuf = (char*) malloc(128);
-				snprintf(logBuf, 128, "send: %d", WSAGetLastError());
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
-			}
+			// thread creation failed
+			logBuf = (char*) malloc(256);
+			snprintf(logBuf, 256, "failed to start worker thread for %s, code=%d", param->ip, hThread);
+			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(logBuf));
+			closesocket(client);
+			free(param);
 		}
-
-		closesocket(client);
 	}
 	
 
