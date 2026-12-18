@@ -1,8 +1,9 @@
 #pragma once
 
+#define NAME "winwebs"
 
-#define CACHEFILE "main.cache"
-#define CONFIGFILE "main.conf"
+#define CACHEFILE 		NAME".cache"
+#define CONFIGFILE 		NAME"main.conf"
 
 #define inititial_pos_x 10
 #define inititial_pos_y 10
@@ -21,9 +22,8 @@
 #define DEFAULT_PORT 6200
 #define DEFAULT_BIND_ADDRESS "127.0.0.1"
 #define DEFAULT_SERVER_NAME "local-file-server"
-#define DEFAULT_SERVE_PATH "."
+#define DEFAULT_SERVE_PATH ".\\site"
 #define MAX_SERVER_NAME_LEN 30
-#define NAME "winwebs"
 
 // config keys
 #define KEY_PORT					"PORT="
