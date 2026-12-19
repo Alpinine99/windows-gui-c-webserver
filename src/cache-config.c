@@ -76,21 +76,13 @@ int loadConfig(config_t* config) {
 				path[strlen(path)-1] = '\0';
 			} 
 
-			if (MultiByteToWideChar(
-				CP_ACP, 0, path, -1,
-				config->path, MAX_PATH
-			) == 0) {
-				snprintf(status, 256, CONFIGFILE "[%d]:- invalid path: %s, conversion failed", lineNo, path);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
-			}
-
-			DWORD attrs = GetFileAttributesW(config->path);
-			if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+			struct _stat64 st;
+			if (_stat64(path, &st) != 0 || !(st.st_mode & _S_IFDIR)) {
 				snprintf(status, 256, CONFIGFILE "[%d]:- invalid directory specified: '%s', use . for current directory", lineNo, path);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
 			}
+			config->path = strdup(path);
 		} else if (strncmp(line, KEY_SERVER_NAME, strlen(KEY_SERVER_NAME)) == 0) {
 			config->serverName = strdup(line + strlen(KEY_SERVER_NAME));
 			if (!config->serverName) {
@@ -148,16 +140,10 @@ int generateConfig(config_t* config) {
 	fclose(file);
 
 	config->port = DEFAULT_PORT;
+	config->path = DEFAULT_SERVE_PATH;
 	config->address = DEFAULT_BIND_ADDRESS;
 	config->serverName = DEFAULT_SERVER_NAME;
 
-	if (MultiByteToWideChar(
-		CP_ACP, 0, DEFAULT_SERVE_PATH, -1,
-		config->path, MAX_PATH
-	) == 0) {
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error("failed to convert DEFAULT_SERVE_PATH to wchar"));
-		return 1;
-	}
 	return 0;
 }
 

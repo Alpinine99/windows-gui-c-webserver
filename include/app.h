@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <ctype.h>
+#include <sys/stat.h>
 #include <time.h>
 
 // common definitions
@@ -23,22 +24,21 @@
 #define FLAG_PATH "--dir"
 #define FLAG_NAME "--name"
 
-#define INFO_TAG		"[" NAME "/info]    "
-#define DEBUG_TAG		"[" NAME "/debug]   "
-#define ERROR_TAG		"[" NAME "/error]   "
-#define WARNING_TAG	"[" NAME "/warning] "
+#define INFO_TAG		"INFO  "
+#define DEBUG_TAG		"DEBUG "
+#define ERROR_TAG		"ERROR "
+#define WARNING_TAG	"WARN  "
 
 typedef struct {
 	int lastp_x, lastp_y, initial_w, initial_h;
 } AppCache;
 
-typedef WCHAR WINPATH[MAX_PATH];
 
 typedef struct {
 	HWND hwnd;
 	unsigned short 	port;
 	char* 	address;
-	WINPATH path;
+	char* path;
 	char* 	serverName;
 } config_t;
 

@@ -84,21 +84,13 @@ int startApp(HWND hwnd, void *arg) {
 				path[strlen(path)-1] = '\0';
 			} 
 
-			if (MultiByteToWideChar(
-				CP_ACP, 0, path, -1,
-				config->path, MAX_PATH
-			) == 0) {
-				snprintf(status, 256, FLAG_PATH ":- invalid path: %s, conversion failed", path);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
-			}
-
-			DWORD attrs = GetFileAttributesW(config->path);
-			if (attrs == INVALID_FILE_ATTRIBUTES || !(attrs & FILE_ATTRIBUTE_DIRECTORY)) {
+			struct _stat64 st;
+			if (_stat64(path, &st) != 0 || !(st.st_mode & _S_IFDIR)) {
 				snprintf(status, 256, FLAG_PATH ":- invalid directory specified: '%s', use . for current directory", path);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
 			}
+			config->path = strdup(path);
 			snprintf(status, 256, "PATH=%s", path);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else if (strncmp(tok, FLAG_NAME, strlen(FLAG_NAME)) == 0) {
@@ -156,7 +148,7 @@ unsigned __stdcall App(void *arg) {
 		"config = {\r\n"
 		"  .port=%d,\r\n"
 		"  .address=%s,\r\n"
-		"  .path=%ls,\r\n"
+		"  .path=%s,\r\n"
 		"  .name=%s\r\n"
 		"}\r\n", config->port, config->address, config->path, config->serverName
 	);
@@ -227,10 +219,12 @@ unsigned __stdcall App(void *arg) {
 		param->config = config;
 		InetNtopA(AF_INET, &caddr.sin_addr, param->ip, INET_ADDRSTRLEN);
 
+#if NDEBUG != 1
 		// log connection
 		logBuf = (char*) malloc(128);
-		snprintf(logBuf, 128, "new connection %s:%d", param->ip, ntohs(caddr.sin_port));
+		snprintf(logBuf, 127, "new connection %s:%d", param->ip, ntohs(caddr.sin_port));
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
+#endif
 
 		// spin worker
 		uintptr_t hThread = _beginthreadex(
@@ -238,9 +232,11 @@ unsigned __stdcall App(void *arg) {
 		);
 
 		if (hThread != 0) {
+#if NDEBUG != 1
 			logBuf = (char*) malloc(256);
-			snprintf(logBuf, 256, "worker started for %s, id=%d", param->ip, param->id);
+			snprintf(logBuf, 255, "worker started for %s, id=%d", param->ip, param->id);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
+#endif
 			CloseHandle((HANDLE) hThread);
 			id++;
 		} else {
@@ -253,7 +249,6 @@ unsigned __stdcall App(void *arg) {
 		}
 	}
 	
-
 	// clean exit
 	closesocket(server);
 	WSACleanup();

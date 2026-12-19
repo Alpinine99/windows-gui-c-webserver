@@ -4,7 +4,12 @@
 #include <http_mime.h>
 
 typedef enum {
-	OK = 200, NOT_FOUND = 404, SERVER_ERROR = 501, FORBIDDEN = 401
+	OK 										= 200,
+	BAD_REQUEST 					= 400,
+	FORBIDDEN 						= 401,
+	NOT_FOUND 						= 404,
+	SERVER_ERROR 					= 500,
+	NOT_IMPLEMENTED 			= 501
 } http_resp_code_t;
 
 /*
@@ -18,4 +23,6 @@ Cache-Control: no-cache
 */
 
 char* resp_header(http_resp_code_t code, const char* mime, char* data, long dlen);
+char* interpretCode(http_resp_code_t code);
+char* decodeUri(char* uri);
 
