@@ -7,7 +7,6 @@
 
 int sockWrite(SOCKET client, char* data, size_t dlen, char** error);
 int serveFile(worker_params_t* info, req_header_t* header, config_t* config);
-char* resolveSafePath(char* path, config_t* config);
 
 unsigned __stdcall worker(void* a) {
 	worker_params_t* param = (worker_params_t*) a;
@@ -52,40 +51,6 @@ unsigned __stdcall worker(void* a) {
 	return 0;
 }
 
-char* resolveSafePath(char* path, config_t* config) {
-	char root[MAX_PATH] = {0};
-	char combined[MAX_PATH] = {0};
-	char target[MAX_PATH] = {0};
-
-	// ensure path starts with '/'
-	if (!path || path[0] != '/') return NULL;
-	// reject alternative data stream "/index.html::$DATA"
-	if (strchr(path, ':') != NULL) return NULL;
-	// absolute path
-	if (_fullpath(root, config->path, MAX_PATH) == NULL) return NULL;
-	// remove trailing '\\'
-	size_t rootLen = strlen(root);
-	if (rootLen > 3 && root[rootLen-1] == '\\') {
-		root[rootLen-1] = '\0';
-		rootLen--;
-	}
-	// resolve for path length
-	int n = snprintf(combined, MAX_PATH, "%s\\%s", root, path+1);
-	if (n < 0 || (size_t)n >= MAX_PATH) return NULL;
-	// resolve ../ and ./
-	if (_fullpath(target, combined, MAX_PATH) == NULL) return NULL;
-	// check file in safe root path caseinsitive
-	if (_strnicmp(root, target, rootLen) != 0) return NULL;
-	// prevent sibling-directory bypass "C:\www" and target is "C:\www-secret"
-	if (target[rootLen] != '\0' && target[rootLen] != '\\') return NULL;
-
-	// remove trailing '\\'
-	size_t targetLen = strlen(target);
-	if (target[targetLen-1] == '\\')
-		target[targetLen-1] = '\0';
-	return strdup(target);
-}
-
 int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 	/*
 	 * return 0 # success
@@ -98,7 +63,7 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 	*/
 
 	struct _stat64 st;
-	char* fullpath, *logBuf, *mime = NULL, *resp = NULL;
+	char* fullpath, *logBuf, *ext = NULL, *mime = NULL, *resp = NULL;
 	FILE *file = NULL;
 	int errcode = 0;
 	size_t flen, start, end;
@@ -154,12 +119,7 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 	}
 
 	// get mime type
-	mime = strcasecmp(fullpath + (strlen(fullpath) - strlen(".html")), ".html")  == 0 ? MIME_html :
-				strcasecmp(fullpath + (strlen(fullpath) - strlen(".css")), ".css")     == 0 ? MIME_css :
-				strcasecmp(fullpath + (strlen(fullpath) - strlen(".js")), ".js")       == 0 ? MIME_js :
-				strcasecmp(fullpath + (strlen(fullpath) - strlen(".json")), ".json")   == 0 ? MIME_json :
-				strcasecmp(fullpath + (strlen(fullpath) - strlen(".txt")), ".txt")     == 0 ? MIME_plain : 
-				MIME_raw;
+	mime = getMime(fullpath);
 
 	start = 0; end = st.st_size;
 	// handle partial download
@@ -185,7 +145,7 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 		} else if (!stop_s) {
 			// handle partial from the start 100-
 			ssize_t range = (ssize_t) atoi(start_s);
-			if (range > st.st_size || range <= 0) {
+			if (range > st.st_size || range < 0) {
 				errcode = 6;
 			} else {
 				end = st.st_size;

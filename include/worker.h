@@ -1,8 +1,7 @@
 #pragma once
 
 #include <app.h>
-#include <request.h>
-#include <response.h>
+#include <res-req.h>
 
 
 typedef char IPV4_ADDR[INET_ADDRSTRLEN];

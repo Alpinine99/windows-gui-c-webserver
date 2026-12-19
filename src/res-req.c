@@ -1,9 +1,90 @@
 #include <worker.h>
-#include <request.h>
-#include <response.h>
+#include <res-req.h>
 
 
 static int hex2int(char c);
+
+char* resolveSafePath(char* path, config_t* config) {
+	char root[MAX_PATH] = {0};
+	char combined[MAX_PATH] = {0};
+	char target[MAX_PATH] = {0};
+
+	// ensure path starts with '/'
+	if (!path || path[0] != '/') return NULL;
+	// reject alternative data stream "/index.html::$DATA"
+	if (strchr(path, ':') != NULL) return NULL;
+	// absolute path
+	if (_fullpath(root, config->path, MAX_PATH) == NULL) return NULL;
+	// remove trailing '\\'
+	size_t rootLen = strlen(root);
+	if (rootLen > 3 && root[rootLen-1] == '\\') {
+		root[rootLen-1] = '\0';
+		rootLen--;
+	}
+	// resolve for path length
+	int n = snprintf(combined, MAX_PATH, "%s\\%s", root, path+1);
+	if (n < 0 || (size_t)n >= MAX_PATH) return NULL;
+	// resolve ../ and ./
+	if (_fullpath(target, combined, MAX_PATH) == NULL) return NULL;
+	// check file in safe root path caseinsitive
+	if (_strnicmp(root, target, rootLen) != 0) return NULL;
+	// prevent sibling-directory bypass "C:\www" and target is "C:\www-secret"
+	if (target[rootLen] != '\0' && target[rootLen] != '\\') return NULL;
+
+	// remove trailing '\\'
+	size_t targetLen = strlen(target);
+	if (target[targetLen-1] == '\\')
+		target[targetLen-1] = '\0';
+	return strdup(target);
+}
+
+char *getMime(char *path) {
+	char *ext = strrchr(path, '.');
+
+	if (ext == NULL ||
+			(strrchr(path, '/') && ext < strrchr(path, '/')) ||
+			(strrchr(path, '\\') && ext < strrchr(path, '\\')) ||
+			ext[1] == '\0') ext = "";
+	else ++ext;
+
+	// Ignore a dot at the start of the filename (for example, ".env").
+	if (ext != "" && ext == path + strlen(path) - strlen(ext) && ext > path &&
+			ext[-1] == '.' && (ext - 1 == path || ext[-2] == '/' || ext[-2] == '\\')) ext = "";
+
+	char *mime = NULL;
+
+	if (strcmp(ext, "txt") == 0) mime = strdup(MIME_plain);
+	else if (strcmp(ext, "html") == 0 || strcmp(ext, "htm") == 0) mime = strdup(MIME_html);
+	else if (strcmp(ext, "css") == 0) mime = strdup(MIME_css);
+	else if (strcmp(ext, "js") == 0) mime = strdup(MIME_js);
+	else if (strcmp(ext, "json") == 0) mime = strdup(MIME_json);
+	else if (strcmp(ext, "xml") == 0) mime = strdup(MIME_xml);
+	else if (strcmp(ext, "pdf") == 0) mime = strdup(MIME_pdf);
+	else if (strcmp(ext, "zip") == 0) mime = strdup(MIME_zip);
+	else if (strcmp(ext, "gz") == 0) mime = strdup(MIME_gzip);
+	else if (strcmp(ext, "bin") == 0) mime = strdup(MIME_octet);
+	else if (strcmp(ext, "form") == 0) mime = strdup(MIME_form);
+	else if (strcmp(ext, "multipart") == 0) mime = strdup(MIME_multipart);
+	else if (strcmp(ext, "png") == 0) mime = strdup(MIME_png);
+	else if (strcmp(ext, "jpg") == 0 || strcmp(ext, "jpeg") == 0) mime = strdup(MIME_jpeg);
+	else if (strcmp(ext, "gif") == 0) mime = strdup(MIME_gif);
+	else if (strcmp(ext, "svg") == 0) mime = strdup(MIME_svg);
+	else if (strcmp(ext, "webp") == 0) mime = strdup(MIME_webp);
+	else if (strcmp(ext, "ico") == 0) mime = strdup(MIME_ico);
+	else if (strcmp(ext, "mp3") == 0) mime = strdup(MIME_mp3);
+	else if (strcmp(ext, "wav") == 0) mime = strdup(MIME_wav);
+	else if (strcmp(ext, "mp4") == 0) mime = strdup(MIME_mp4);
+	else if (strcmp(ext, "webm") == 0) mime = strdup(MIME_webm);
+	else if (strcmp(ext, "csv") == 0) mime = strdup(MIME_csv);
+	else if (strcmp(ext, "md") == 0 || strcmp(ext, "markdown") == 0) mime = strdup(MIME_markdown);
+	else if (strcmp(ext, "rtf") == 0) mime = strdup(MIME_rtf);
+	else if (strcmp(ext, "doc") == 0) mime = strdup(MIME_doc);
+	else if (strcmp(ext, "docx") == 0) mime = strdup(MIME_docx);
+	else if (strcmp(ext, "xls") == 0) mime = strdup(MIME_xls);
+	else if (strcmp(ext, "xlsx") == 0) mime = strdup(MIME_xlsx);
+	else mime = strdup(MIME_octet);
+	return mime;
+}
 
 char* decodeUri(char* uri) {
 	if (!uri) return NULL;
