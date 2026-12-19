@@ -195,7 +195,7 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 			// handle valid ranges 10-20
 			ssize_t sstart = (ssize_t) atoi(start_s);
 			ssize_t sstop = (ssize_t) atoi(stop_s);
-			if (((size_t) sstart > st.st_size || sstart < 0) || ((size_t) sstop > st.st_size || sstop <= 0) || (sstart >= sstop)) {
+			if (((size_t) sstart >= st.st_size || sstart < 0) || ((size_t) sstop >= st.st_size || sstop <= 0) || (sstart >= sstop)) {
 				errcode = 6;
 			} else {
 				start = (size_t) sstart;
