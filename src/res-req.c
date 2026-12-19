@@ -44,9 +44,11 @@ char* interpretCode(http_resp_code_t code) {
 	char* e;
 	switch(code) {
 		case OK: 								e = "Ok"; break;
+		case PARTIAL: 					e = "Partial Content"; break;
 		case BAD_REQUEST: 			e = "Bad Request"; break;
 		case FORBIDDEN: 				e = "Unauthorized"; break;
-		case NOT_FOUND: 				e = "File not found"; break;
+		case NOT_FOUND: 				e = "File Not Found"; break;
+		case OUT_OF_RANGE:			e = "Range Not Satisfiable"; break;
 		case NOT_IMPLEMENTED: 	e = "Unauthorized"; break;
 		case SERVER_ERROR: 
 		default: e = "Internal server error";
@@ -71,11 +73,12 @@ char* formatHeader(req_header_t* header) {
 		"[HOST] %s\r\n"
 		"[ACCEPT] %s\r\n"
 		"[REFERRER] %s\r\n"
+		"[RANGE] %s\r\n"
 		"[USER-AGENT] %s\r\n"
 		"[OPTIONS] %s\r\n"
 		"----------------------------\r\n",
-		header->method, header->path, header->version, 
-		header->host, header->accept, header->referer, header->userAgent, header->options
+		header->method, header->path, header->version, header->host, header->accept,
+		header->referer, header->range, header->userAgent, header->options
 	);
 	return buf;
 }
@@ -100,6 +103,7 @@ req_header_t* parseHeader(char* reqBuf) {
 	header->accept		= NULL;
 	header->userAgent	= NULL;
 	header->options		= NULL;
+	header->range			= NULL;
 	
 	const char *del = "\r\n";
 	char *ctx;
@@ -124,6 +128,10 @@ req_header_t* parseHeader(char* reqBuf) {
 			tok += strlen(key_user_agent);
 			cln = cleanSpace(tok);
 			header->userAgent = cln ? strdup(cln) : NULL;
+		} else if (strncasecmp(tok, key_range, strlen(key_range)) == 0) {
+			tok += strlen(key_range);
+			cln = cleanSpace(tok);
+			header->range = cln ? strdup(cln) : NULL;
 		} else {
 			// passing the rest to options
 			int offset, size = strlen(tok) + 3;
@@ -151,7 +159,7 @@ req_header_t* parseHeader(char* reqBuf) {
 	return header;
 }
 
-char* resp_header(http_resp_code_t code, const char* mime, char* data, long dlen) {
+char* resp_header(http_resp_code_t code, const char* mime, char* data, long dlen, config_t* config, char* options) {
 	char* codestr = interpretCode(code);
 	char date[32];
 	time_t now = time(NULL);
@@ -164,10 +172,12 @@ char* resp_header(http_resp_code_t code, const char* mime, char* data, long dlen
 		"Date: %s\r\n"
 		"Content-Type: %s; charset=utf-8\r\n"
 		"Content-Length: %d\r\n"
-		"Server: " NAME "\r\n"
+		"Server: %s\r\n"
+		"%s"
 		"Cache-Control: no-cache\r\n\r\n"
 		"%s\0",
-		code, codestr, date, mime, dlen, data ? data : ""
+		code, codestr, date, mime, dlen,
+		config->serverName, options ? options : "", data ? data : ""
 	);
 	return resp;
 }

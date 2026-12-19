@@ -57,19 +57,29 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 	while True:
 		data = s.recv(1024)
 		if len(data) <= 0: break
-		try:
-			data = data.decode("utf-8")
-		except:
-			pass
-		print(data, flush=True, end="")
+		print(data.decode("utf-8"), flush=True, end="")
 
 	print("\n")
+
 
 # malformated uri
 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 	barner("malformated uri test")
 	s.connect(server)
 	s.sendall("GET /file%2G.html HTTP/1.1\r\n\r\n".encode("utf-8"))
+	while True:
+		data = s.recv(1024)
+		if len(data) <= 0: break
+		print(data.decode("utf-8"), flush=True, end="")
+
+	print("\n")
+
+
+# partial download
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+	barner("partial download test")
+	s.connect(server)
+	s.sendall("GET /hello%20mate.txt HTTP/1.1\r\nHost: localhost:8080\r\nRange: bytes=51-60\r\n\r\n".encode("utf-8"))
 	while True:
 		data = s.recv(1024)
 		if len(data) <= 0: break
