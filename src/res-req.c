@@ -243,11 +243,10 @@ req_header_t* parseHeader(char* reqBuf) {
 
 char* resp_header(http_resp_code_t code, const char* mime, char* data, size_t dlen, config_t* config, char options[]) {
 	char* codestr = interpretCode(code);
-	char date[32];
+	char date[32] = {0};
 	time_t now = time(NULL);
 	struct tm gmt;
-	gmtime_s(&gmt, &now);
-	strftime(date, sizeof(date), "%a, %d %b %Y %H:%M:%S GMT", &gmt);
+	if (gmtime_s(&gmt, &now)) strftime(date, sizeof(date), "%a, %d %b %Y %H:%M:%S GMT", &gmt);
 
 	char* resp = (char*) malloc(1024 + dlen);
 	snprintf(resp, 1024 + dlen - 1, 

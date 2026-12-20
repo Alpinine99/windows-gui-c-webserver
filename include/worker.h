@@ -9,6 +9,7 @@ typedef struct {
 	int id;
 	SOCKET sock;
 	IPV4_ADDR ip;
+	volatile LONG *threadCount;
 	config_t *config;
 } worker_params_t;
 

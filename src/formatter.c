@@ -9,9 +9,9 @@
 
 char* timestamp(void) {
 	time_t now = time(NULL);
-	struct tm *local = localtime(&now);
+	struct tm local;
 	char ts[32] = {0};
-	if (local) strftime(ts, sizeof(ts), "%d/%m/%y %H:%M:%S", local);
+	if (localtime_s(&local, &now) == 0) strftime(ts, sizeof(ts), "%d/%m/%y %H:%M:%S", &local);
 	return strdup(ts);
 }
 

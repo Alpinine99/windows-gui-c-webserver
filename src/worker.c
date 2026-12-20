@@ -54,7 +54,7 @@ unsigned __stdcall worker(void* a) {
 
 		if (header) free(header);
 	}
-
+	InterlockedDecrement(param->threadCount);
 	closesocket(client);
 	free(param);
 	return 0;
@@ -165,9 +165,9 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 		resp = resp_header(code, mime, NULL, range, config, options);
 		send(info->sock, resp, strlen(resp), 0);
 
-		// 32 kb chunk
+		// 32 kb chunk on heap, thread only get 1mb of stack
 		size_t sent = 0, chunkSize = 1024 * 32;
-		char chunk[chunkSize];
+		char* chunk = (char*) malloc(chunkSize);
 		while (sent < range) {
 			// set cursor to the sent bytes offset
 			fseek(file, start + sent, SEEK_SET);
@@ -182,6 +182,7 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 			}
 			sent += snt;
 		}
+		free(chunk);
 		fclose(file);
 		if (code == -1) goto exit_error;
 	}
@@ -219,6 +220,6 @@ static int parseU64(const char *str, uint64_t *out) {
 char* logRequest(worker_params_t* info, char buf[]) {
 	size_t len = strlen(buf) + 31;
 	char log[len + 1];
-	snprintf(log, len, "%d#%s %s", info->id, info->ip, buf);
+	snprintf(log, len, "(poll:%d) %d#%s %s", *info->threadCount, info->id, info->ip, buf);
 	return logInfo(log);
 }

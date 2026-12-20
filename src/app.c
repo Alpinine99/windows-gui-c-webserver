@@ -20,11 +20,12 @@
 #include <app.h>
 
 
+volatile LONG threadCount = 0;
 unsigned __stdcall App(void *arg);
 static volatile bool stopProcess = false;
 
 int startApp(HWND hwnd, void *arg) {
-	config_t *config = (config_t*)malloc(sizeof(config_t));
+	config_t *config = (config_t*) malloc(sizeof(config_t));
 	if (!config) return 1;
 	config->hwnd = hwnd;
 	if (loadConfig(config) != 0) {
@@ -151,8 +152,8 @@ int startApp(HWND hwnd, void *arg) {
 		CloseHandle((HANDLE) hThread);
 	} else {
 		// thread creation failed
-		char* status = (char*) malloc(256);
-		snprintf(status, 256, "failed to start app thread, code=%d", hThread);
+		char status[128] = {0};
+		snprintf(status, sizeof(status), "failed to start app thread, code=%d", hThread);
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 		free(config);
 		return 1;
@@ -176,8 +177,8 @@ unsigned __stdcall App(void *arg) {
 	// driver  initialization
 	WSADATA wsa;
 	SOCKET server = INVALID_SOCKET;
-	char* errorBuf = NULL;
-	char* logBuf = NULL;
+	char errorBuf[128] = {0};
+	char logBuf[128] = {0};
 
 	if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
 		PostMessageA(config->hwnd, WM_APP_RUNTIME_ERROR, 0, (LPARAM)runtimeError("WSAStartup failed"));
@@ -203,47 +204,53 @@ unsigned __stdcall App(void *arg) {
 
 	// bind address
 	if (bind(server, (struct sockaddr*) &addr, sizeof(addr)) == SOCKET_ERROR) {
-		errorBuf = (char*) malloc(128);
-		snprintf(errorBuf, 128, "bind: %d", WSAGetLastError());
+		snprintf(errorBuf, sizeof(errorBuf)-1, "bind: %d", WSAGetLastError());
 		goto cleanup_error;
 	}
 
 	// listen for connections
 	if (listen(server, SOMAXCONN) == SOCKET_ERROR) {
-		errorBuf = (char*) malloc(128);
-		snprintf(errorBuf, 128, "listen: %d", WSAGetLastError());
+		snprintf(errorBuf, sizeof(errorBuf)-1, "listen: %d", WSAGetLastError());
 		goto cleanup_error;
 	}
 
-	logBuf = (char*) malloc(128);
-	snprintf(logBuf, 128, "Server running on http://%s:%d", config->address, config->port);
+	snprintf(logBuf, sizeof(logBuf)-1, "Server running on http://%s:%d", config->address, config->port);
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
 
 	while (!stopProcess) {
+		LONG count = InterlockedCompareExchange(&threadCount, 0, 0);
+		if (count > MAX_THREADS) {
+			snprintf(logBuf, sizeof(logBuf)-1, "Thread poll limit reached");
+			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
+			Sleep(100);
+			continue;
+		}
+
 		// webserver
-		static int id = 101;
 		struct sockaddr_in caddr = {0};
 		socklen_t len = sizeof(caddr);
 		SOCKET client = accept(server, (struct sockaddr*) &caddr, &len);
 		if (client == INVALID_SOCKET) {
-			logBuf = (char*) malloc(128);
-			snprintf(logBuf, 128, "accept: %d", WSAGetLastError());
+			snprintf(logBuf, sizeof(logBuf)-1, "accept: %d", WSAGetLastError());
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
 			continue;
 		}
 		
 		worker_params_t* param = (worker_params_t*) malloc(sizeof(worker_params_t));	
-		param->id = id;
+		param->id = threadCount;
 		param->sock = client;
 		param->config = config;
+		param->threadCount = &threadCount;
 		InetNtopA(AF_INET, &caddr.sin_addr, param->ip, INET_ADDRSTRLEN);
 
 #if NDEBUG != 1
 		// log connection
-		logBuf = (char*) malloc(128);
-		snprintf(logBuf, 127, "new connection %s:%d", param->ip, ntohs(caddr.sin_port));
+		snprintf(logBuf, sizeof(logBuf)-1, "new connection %s:%d", param->ip, ntohs(caddr.sin_port));
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
 #endif
+
+		// increment thread count
+		InterlockedIncrement(&threadCount);
 
 		// spin worker
 		uintptr_t hThread = _beginthreadex(
@@ -252,17 +259,15 @@ unsigned __stdcall App(void *arg) {
 
 		if (hThread != 0) {
 #if NDEBUG != 1
-			logBuf = (char*) malloc(256);
-			snprintf(logBuf, 255, "worker started for %s, id=%d", param->ip, param->id);
+			snprintf(logBuf, sizeof(logBuf)-1, "worker started for %s, id=%d", param->ip, param->id);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
 #endif
 			CloseHandle((HANDLE) hThread);
-			id++;
 		} else {
 			// thread creation failed
-			logBuf = (char*) malloc(256);
-			snprintf(logBuf, 256, "failed to start worker thread for %s, code=%d", param->ip, hThread);
+			snprintf(logBuf, sizeof(logBuf)-1, "failed to start worker thread for %s, code=%d", param->ip, hThread);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(logBuf));
+			InterlockedDecrement(&threadCount);
 			closesocket(client);
 			free(param);
 		}

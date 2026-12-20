@@ -24,6 +24,7 @@
 #define DEFAULT_SERVER_NAME "local-file-server"
 #define DEFAULT_SERVE_PATH ".\\site"
 #define MAX_SERVER_NAME_LEN 30
+#define MAX_THREADS 4
 
 // config keys
 #define KEY_PORT					"PORT="
