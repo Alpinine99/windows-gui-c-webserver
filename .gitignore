@@ -3,4 +3,5 @@ build/*
 *.conf
 site/*
 *.swp
+.vscode/*
 

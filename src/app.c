@@ -1,5 +1,24 @@
-#include <app.h>
+#include <winsock2.h>
+#include <ws2tcpip.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/stat.h>
+
+#include <process.h>
+#include <windows.h>
+
+// common definitions
+#include <defs.h>
+
+// dependencies
+#include <cache-config.h>
+#include <formatter.h>
 #include <worker.h>
+
+// core
+#include <app.h>
+
 
 unsigned __stdcall App(void *arg);
 static volatile bool stopProcess = false;

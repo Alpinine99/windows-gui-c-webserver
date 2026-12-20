@@ -1,8 +1,10 @@
-#include <app.h>
-#include <stdio.h>
 #include <stdlib.h>
-
 #include <windows.h>
+
+#include <app.h>
+#include <defs.h>
+#include <cache-config.h>
+
 
 #define IDC_CONSOLE_OUTPUT 101
 
@@ -149,7 +151,8 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 		}
 
 		case WM_APP_RUNTIME_ERROR: {
-			printConsole(hConsoleEdit, (char*) lp);
+			char* text = (char*) lp;
+			printConsole(hConsoleEdit, text);
 			exitError("Runtime error exiting ...");
 			return 0;
 		}

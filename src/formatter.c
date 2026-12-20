@@ -1,57 +1,64 @@
-#include <app.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include <time.h>
+
+#include <defs.h>
+#include <formatter.h>
+
 
 char* timestamp(void) {
 	time_t now = time(NULL);
 	struct tm *local = localtime(&now);
-	char* ts = (char*) malloc(32);
-	if (local) strftime(ts, 32, "%d/%m/%y %H:%M:%S", local);
-	return ts;
+	char ts[32] = {0};
+	if (local) strftime(ts, sizeof(ts), "%d/%m/%y %H:%M:%S", local);
+	return strdup(ts);
 }
 
-char* error(char* context) {
+char* error(char ctx[]) {
 	char* ts = timestamp();
-	char* s = (char*) malloc(256 + 128);
-	snprintf(s, 256 + 128, "%s " ERROR_TAG "ERROR: %s, use " FLAG_HELP " flag for help\r\n", ts, context);
+	char s[256 + 128] = {0};
+	snprintf(s, sizeof(s), "%s " ERROR_TAG "ERROR: %s, use " FLAG_HELP " flag for help\r\n", ts, ctx);
 	free(ts);
-	return s;
+	return strdup(s);
 }
 
-char* logInfo(char* context) {
+char* logInfo(char ctx[]) {
 	char* ts = timestamp();
-	char* s = (char*) malloc(256 + 128);
-	snprintf(s, 256 + 128, "%s " INFO_TAG "%s\r\n", ts, context);
+	char s[256 + 128] = {0};
+	snprintf(s, sizeof(s), "%s " INFO_TAG "%s\r\n", ts, ctx);
 	free(ts);
-	return s;
+	return strdup(s);
 }
 
-char* logWarning(char* context) {
+char* logWarning(char ctx[]) {
 	char* ts = timestamp();
-	char* s = (char*) malloc(256 + 128);
-	snprintf(s, 256 + 128, "%s " WARNING_TAG "%s\r\n", ts, context);
+	char s[256 + 128] = {0};
+	snprintf(s, sizeof(s), "%s " WARNING_TAG "%s\r\n", ts, ctx);
 	free(ts);
-	return s;
+	return strdup(s);
 }
 
-char* runtimeError(char* context) {
+char* runtimeError(char ctx[]) {
 	char* ts = timestamp();
-	char* s = (char*) malloc(256 + 128);
-	snprintf(s, 256 + 128, "%s " ERROR_TAG "RUNTIME ERROR: %s\r\n", ts, context);
+	char s[256 + 128] = {0};
+	snprintf(s, sizeof(s), "%s " ERROR_TAG "RUNTIME ERROR: %s\r\n", ts, ctx);
 	free(ts);
-	return s;
+	return strdup(s);
 }
 
-char* configSuccessful(char* context) {
+char* configSuccessful(char ctx[]) {
 	char* ts = timestamp();
-	char* s = (char*) malloc(256 + 128);
-	snprintf(s, 256 + 128, "%s " INFO_TAG "config loaded %s\r\n", ts, context);
+	char s[256 + 128] = {0};
+	snprintf(s, sizeof(s), "%s " INFO_TAG "config loaded %s\r\n", ts, ctx);
 	free(ts);
-	return s;
+	return strdup(s);
 }
 
 char* helpPage(void) {
-	char* help = (char*) malloc(1024);
+	char help[1024] = {0};
 
-	snprintf(help, 1024,	
+	snprintf(help, sizeof(help),	
 		"USAGE:\r\n"
 		"  " NAME " [OPTIONS]\r\n"
 		"DESCRIPTION:\r\n"
@@ -63,6 +70,5 @@ char* helpPage(void) {
 		"  " FLAG_PATH " \"C:\\\\path\\to\\files\"         # web files root\r\n"
 		"  " FLAG_NAME " \"server name\"             # set server name of maximum length: %d\r\n", MAX_SERVER_NAME_LEN
 	);
-	return help;
+	return strdup(help);
 }
-

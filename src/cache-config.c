@@ -1,4 +1,14 @@
-#include <app.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+#include <windows.h>
+
+#include <defs.h>
+#include <formatter.h>
+#include <cache-config.h>
+
 
 int loadConfig(config_t* config) {
 	FILE *file = fopen(CONFIGFILE, "r");

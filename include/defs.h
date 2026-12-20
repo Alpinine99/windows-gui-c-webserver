@@ -31,3 +31,15 @@
 #define KEY_SERVER_NAME		"NAME="
 #define KEY_PATH					"PATH="
 
+// tags
+#define INFO_TAG		"INFO  "
+#define DEBUG_TAG		"DEBUG "
+#define ERROR_TAG		"ERROR "
+#define WARNING_TAG	"WARN  "
+
+//flags
+#define FLAG_HELP "--help"
+#define FLAG_PORT "--port"
+#define FLAG_BIND "--bind"
+#define FLAG_PATH "--dir"
+#define FLAG_NAME "--name"

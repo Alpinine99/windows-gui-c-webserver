@@ -1,12 +1,24 @@
-#include <worker.h>
-#include <sys/stat.h>
+#include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <ws2tcpip.h>
+
 #include <ctype.h>
-#include <time.h>
+#include <errno.h>
+#include <stdint.h>
+
+#include <windows.h>
+
+#include <defs.h>
+#include <formatter.h>
+#include <http_mime.h>
+
+#include <worker.h>
 
 
-int sockWrite(SOCKET client, char* data, size_t dlen, char** error);
 int serveFile(worker_params_t* info, req_header_t* header, config_t* config);
+static int parseU64(const char *str, uint64_t *out);
 
 unsigned __stdcall worker(void* a) {
 	worker_params_t* param = (worker_params_t*) a;
@@ -15,11 +27,10 @@ unsigned __stdcall worker(void* a) {
 	// handle request
 	int n;
 	char reqBuf[1024] = {0};
-	char* logBuf = NULL;
+	char logBuf[128] = {0};
 	if ((n = recv(client, reqBuf, sizeof(reqBuf), 0)) <= 0) {
-		logBuf = (char*) malloc(128);
-		if (n == 0) snprintf(logBuf, 128, "recv: client disconnected");
-		else snprintf(logBuf, 128, "recv error code: %d", WSAGetLastError());
+		if (n == 0) snprintf(logBuf, sizeof(logBuf) - 1, "recv: client disconnected");
+		else snprintf(logBuf, sizeof(logBuf) - 1, "recv error code: %d", WSAGetLastError());
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
 	} else {
 		reqBuf[n] = '\0';
@@ -31,16 +42,14 @@ unsigned __stdcall worker(void* a) {
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logBuf);
 #endif
 
-		char* logBuf = (char*) malloc(128);
-
 		if (strcasecmp(header->method, "GET") == 0) {
 			serveFile(param, header, config);
 		} else {
-			snprintf(logBuf, 127, "%s %s %s", param->ip, header->method, header->path);
+			snprintf(logBuf, sizeof(logBuf) - 1, "%s %s %s", param->ip, header->method, header->path);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
 			char* s = "Method not implemented";
-			char* resp = resp_header(NOT_IMPLEMENTED, MIME_plain, s, strlen(s), config, NULL);
-			sockWrite(client, resp, strlen(resp), NULL);
+			char* resp = resp_header(NOT_IMPLEMENTED, MIME_plain, s, strlen(s), config, "");
+			send(client, resp, strlen(resp), 0);
 		}
 
 		if (header) free(header);
@@ -52,78 +61,55 @@ unsigned __stdcall worker(void* a) {
 }
 
 int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
-	/*
-	 * return 0 # success
-	 * return 1 # internal error
-	 * return 2 # not found
-	 * return 3 # unauthorised
-	 * return 4 # socket error
-	 * return 5 # bad request
-	 * return 6 # out of range
-	*/
-
 	struct _stat64 st;
-	char* fullpath, *logBuf, *ext = NULL, *mime = NULL, *resp = NULL;
-	FILE *file = NULL;
-	int errcode = 0;
-	size_t flen, start, end;
+	char* fullpath, *ext = NULL, *mime = NULL, *resp = NULL;
+	char options[512] = {0}, logBuf[256] = {0}; FILE *file = NULL;
+	http_resp_code_t code = OK;
+	size_t bufSize = sizeof(logBuf) - 1;
+	uint64_t start, end;
 
 	// decode url
 	char* path = decodeUri(header->path);
 	if (!path) {
-		logBuf = (char*) malloc(128);
-		snprintf(logBuf, 127, "%s %s %d bad request", header->method, header->path, BAD_REQUEST);
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
-
-		logBuf = (char*) malloc(128);
-		snprintf(logBuf, 127, "malformated uri");
-		errcode = 5;
+		code = BAD_REQUEST;
+		snprintf(logBuf, bufSize, "%s %s %d bad request", header->method, header->path, code);
 		goto exit_error;
 	}
 
 	// check if forbidden
 	fullpath = resolveSafePath(path, config);
 	if (!fullpath) {
-		logBuf = (char*) malloc(128);
-		snprintf(logBuf, 127, "%s %s %d forbidden", header->method, header->path, FORBIDDEN);
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
-
-		logBuf = (char*) malloc(128);
-		snprintf(logBuf, 127, "path %s Unauthorised", path);
-		free(path);
-		errcode = 3;
+		code = FORBIDDEN;
+		snprintf(logBuf, bufSize, "%s %s %d forbidden", header->method, header->path, code);
 		goto exit_error;
 	}
-	free(path);
 
 	// check if is directory
 	if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR) {
 		size_t flen = strlen(fullpath) + strlen("index.html") + 4;
-		path = (char*) malloc(flen);
-		snprintf(path, flen-1, "%s\\index.html", fullpath);
+		char p[flen];
+		snprintf(p, flen-1, "%s\\index.html", fullpath);
 		free(fullpath);
-		fullpath = strdup(path);
-		free(path);
+		fullpath = strdup(p);
 	}
 
 	// check if file is present
 	if (_stat64(fullpath, &st) != 0 || !((st.st_mode & _S_IFMT) == _S_IFREG)) {
-		logBuf = (char*) malloc(128);
-		snprintf(logBuf, 127, "%s %s %d not found", header->method, header->path, NOT_FOUND);
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
-
-		logBuf = (char*) malloc(128);
-		snprintf(logBuf, 127, "file: '%s' not found", fullpath);
-		errcode = 2;
+		code = NOT_FOUND;
+		snprintf(logBuf, bufSize, "%s %s %d not found", header->method, header->path, code);
 		goto exit_error;
 	}
 
 	// get mime type
 	mime = getMime(fullpath);
 
+	// handle not modified
+	snprintf(options, sizeof(options), "Accept-Ranges: bytes\r\n");
+
 	start = 0; end = st.st_size;
 	// handle partial download
 	if (header->range) {
+		code = PARTIAL;
 		const char* sep = "-";
 		char *cont = strdup(header->range + strlen("bytes=")), *ctx;
 		char *start_s = NULL, *stop_s = NULL;
@@ -135,139 +121,104 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 
 		if (!start_s) {
 			// handle partial from the end -100
-			ssize_t range = (ssize_t) atoi(stop_s);
-			if (range > st.st_size || range <= 0) {
-				errcode = 6;
-			} else {
-				end = st.st_size;
-				start = end - (size_t) range;
-			}
+			uint64_t range;
+			end = st.st_size - 1;
+			if (parseU64(stop_s, &range) != 0 || st.st_size == 0 || range == 0) code = OUT_OF_RANGE;
+			else start = (range >= st.st_size) ? 0 : st.st_size - range;
 		} else if (!stop_s) {
 			// handle partial from the start 100-
-			ssize_t range = (ssize_t) atoi(start_s);
-			if (range > st.st_size || range < 0) {
-				errcode = 6;
-			} else {
-				end = st.st_size;
-				start = (size_t) range;
-			}
+			end = st.st_size - 1;
+			if (parseU64(start_s, &start) != 0 || start >= st.st_size) code = OUT_OF_RANGE;
 		} else {
 			// handle valid ranges 10-20
-			ssize_t sstart = (ssize_t) atoi(start_s);
-			ssize_t sstop = (ssize_t) atoi(stop_s);
-			if (((size_t) sstart >= st.st_size || sstart < 0) || ((size_t) sstop >= st.st_size || sstop <= 0) || (sstart >= sstop)) {
-				errcode = 6;
-			} else {
-				start = (size_t) sstart;
-				end = (size_t) sstop + 1;
-			}
+			if (end >= st.st_size) end = st.st_size - 1;
+			if (parseU64(start_s, &start) != 0 || parseU64(stop_s, &end) != 0 || start >= st.st_size || start > end) code = OUT_OF_RANGE;
 		}
 
-		if (errcode != 0) {
+		if (code != PARTIAL) {
 			// 416 error
-			logBuf = (char*) malloc(128);
-			snprintf(logBuf, 127, "%s %s %d invalid range", header->method, header->path, OUT_OF_RANGE);
-			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
-
-			logBuf = (char*) malloc(128);
-			snprintf(logBuf, 127, "invalid range: %s", header->range);
-			errcode = 6;
+			code = OUT_OF_RANGE;
+			snprintf(logBuf, bufSize, "%s %s %d invalid range", header->method, header->path, code);
 			goto exit_error;
 		}
 
 		// generate header options
-		char* options = (char*) malloc(128);
-		snprintf(options, 127,
-			"Accept-Ranges: bytes\r\n"
-			"Content-Range: bytes %zu-%zu/%zu\r\n",
-			start, end, st.st_size + 1);
-		resp = resp_header(PARTIAL, mime, NULL, end-start, config, options);
-		free(options);
-
-		logBuf = (char*) malloc(128);
-		snprintf(logBuf, 127, "%s %s %d partial", header->method, header->path, PARTIAL);
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
-	} else {
-		logBuf = (char*) malloc(128);
-		snprintf(logBuf, 127, "%s %s %d ok", header->method, header->path, OK);
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
+		snprintf(options + strlen(options), sizeof(options) - strlen(options),
+			"Content-Range: bytes %zu-%zu/%zu\r\n", start, end, st.st_size
+		);
 	}
+
+	// log request
+	snprintf(logBuf, bufSize, "%s %s %d %s", header->method, header->path, code,
+		(code == OK) ? "ok" : "partial"
+	);
+	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
 
 	// serve file
 	file = fopen(fullpath, "rb");
 	if (!file) {
-		logBuf = (char*) malloc(128);
-		snprintf(logBuf, 127, "failed to open file");
-		errcode = 1;
+		code = SERVER_ERROR;
+		snprintf(logBuf, bufSize, "%s %s %d server error (failed to open file)", header->method, header->path, code);
 		goto exit_error;
 	} else {
 		size_t range = end - start;
-		resp = resp ? resp : resp_header(OK, mime, NULL, range, config, "Accept-Ranges: bytes\r\n");
-		sockWrite(info->sock, resp, strlen(resp), NULL);
+		resp = resp_header(code, mime, NULL, range, config, options);
+		send(info->sock, resp, strlen(resp), 0);
+
 		// 32 kb chunk
 		size_t sent = 0, chunkSize = 1024 * 32;
-		char* chunk = (char*) malloc(chunkSize);
+		char chunk[chunkSize];
 		while (sent < range) {
 			// set cursor to the sent bytes offset
 			fseek(file, start + sent, SEEK_SET);
 
 			size_t r = ((range - sent) > chunkSize) ? chunkSize : range - sent;
 			fread(chunk, 1, r, file);
-			int snt = sockWrite(info->sock, chunk, r, &logBuf);
+			int snt = send(info->sock, chunk, r, 0);
 			if (snt < 0) {
-				errcode = 4;
+				code = -1;
+				snprintf(logBuf, bufSize, "socket error: %d", WSAGetLastError());
 				break;
 			}
 			sent += snt;
 		}
-		free(chunk);
 		fclose(file);
-		if (errcode != 0) goto exit_error;
+		if (code == -1) goto exit_error;
 	}
 
-	logBuf = (char*) malloc(256);
-	snprintf(logBuf, 256, "file: %s OK", fullpath);
-	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
-
-	free(fullpath);
+	if(fullpath) free(fullpath);
+	if(path) free(path);
 	return 0;
 
 exit_error:
-	char *a = (char*) malloc(128 + 8);
-	snprintf(a, 128 + 7, "%s ERR", logBuf);
-	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, a));
-	free(logBuf);
-	if (errcode != 4) {
-		int code = errcode == 2 ? NOT_FOUND :
-							 errcode == 3 ? FORBIDDEN :
-							 errcode == 5 ? BAD_REQUEST :
-							 errcode == 6 ? OUT_OF_RANGE :
-							 SERVER_ERROR;
+	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
 
+	if (code != -1) {
 		char *e = interpretCode(code);
-		if (code == OUT_OF_RANGE) {
-			char *options = (char*) malloc(128);
-			snprintf(options, 127, "Content-Range: bytes */%zu\r\n", st.st_size + 1);
-			resp = resp_header(code, MIME_plain, e, strlen(e), config, options);
-			free(options);
-		} else
-			resp = resp_header(code, MIME_plain, e, strlen(e), config, NULL);
-
-		sockWrite(info->sock, resp, strlen(resp), NULL);	
+		if (code == OUT_OF_RANGE) snprintf(options, sizeof(options), "Content-Range: bytes */%zu\r\n", st.st_size);
+		else snprintf(options, sizeof(options), "\0");
+		resp = resp_header(code, MIME_plain, e, strlen(e), config, options);
+		send(info->sock, resp, strlen(resp), 0);	
 	}
 
-	return errcode;
+	if(fullpath) free(fullpath);
+	if(path) free(path);
+	return code;
 }
 
-int sockWrite(SOCKET client, char* data, size_t dlen, char** error) {
-	int n = send(client, data, dlen, 0);
-	if (n == SOCKET_ERROR) {
-		if (error) {
-			*error = (char*) malloc(128);
-			snprintf(*error, 128, "send: %d", WSAGetLastError());
-		}
-		return -1;
-	}
-	return n;
+static int parseU64(const char *str, uint64_t *out) {
+	if (!str || !isdigit((unsigned char)str[0])) return 1;
+	errno = 1;
+	char *endptr = NULL;
+	unsigned long long val = strtoull(str, &endptr, 10);
+	if (errno == ERANGE || *endptr != '\0') return 1;
+	*out = (uint64_t) val;
+	return 0;
 }
 
+char* logRequest(worker_params_t* info, char buf[]) {
+	size_t len = strlen(buf) + 31;
+	char log[len + 1];
+	snprintf(log, len, "%d#%s %s", info->id, info->ip, buf);
+	return logInfo(log);
+}

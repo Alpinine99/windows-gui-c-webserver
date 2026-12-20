@@ -1,5 +1,13 @@
-#include <worker.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#include <time.h>
+
+#include <windows.h>
+
 #include <res-req.h>
+#include <http_mime.h>
 
 
 static int hex2int(char c);
@@ -130,18 +138,11 @@ char* interpretCode(http_resp_code_t code) {
 		case FORBIDDEN: 				e = "Unauthorized"; break;
 		case NOT_FOUND: 				e = "File Not Found"; break;
 		case OUT_OF_RANGE:			e = "Range Not Satisfiable"; break;
-		case NOT_IMPLEMENTED: 	e = "Unauthorized"; break;
+		case NOT_IMPLEMENTED: 	e = "Internal Server Error"; break;
 		case SERVER_ERROR: 
 		default: e = "Internal server error";
 	};
 	return strdup(e);
-}
-
-char* logRequest(worker_params_t* info, char* buf) {
-	char* logBuf = (char*) malloc(128 + 32);
-	snprintf(logBuf, 128 + 31, "%d#%s %s", info->id, info->ip, buf);
-	free(buf);
-	return logInfo(logBuf);
 }
 
 char* formatHeader(req_header_t* header) {
@@ -240,12 +241,13 @@ req_header_t* parseHeader(char* reqBuf) {
 	return header;
 }
 
-char* resp_header(http_resp_code_t code, const char* mime, char* data, long dlen, config_t* config, char* options) {
+char* resp_header(http_resp_code_t code, const char* mime, char* data, size_t dlen, config_t* config, char options[]) {
 	char* codestr = interpretCode(code);
 	char date[32];
 	time_t now = time(NULL);
-	struct tm *gmt = gmtime(&now);
-	strftime(date, sizeof(date), "%a, %d %b %Y %H:%M:%S GMT", gmt);
+	struct tm gmt;
+	gmtime_s(&gmt, &now);
+	strftime(date, sizeof(date), "%a, %d %b %Y %H:%M:%S GMT", &gmt);
 
 	char* resp = (char*) malloc(1024 + dlen);
 	snprintf(resp, 1024 + dlen - 1, 
@@ -258,7 +260,7 @@ char* resp_header(http_resp_code_t code, const char* mime, char* data, long dlen
 		"Cache-Control: no-cache\r\n\r\n"
 		"%s\0",
 		code, codestr, date, mime, dlen,
-		config->serverName, options ? options : "", data ? data : ""
+		config->serverName, options, data ? data : ""
 	);
 	return resp;
 }

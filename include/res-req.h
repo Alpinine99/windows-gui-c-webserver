@@ -1,7 +1,6 @@
 #pragma once
 
-#include <worker.h>
-#include <http_mime.h>
+#include <cache-config.h>
 
 #define key_host				"host:"
 #define key_accept			"accept:"
@@ -37,12 +36,15 @@ typedef struct {
 } req_header_t;
 
 
+char* cleanSpace(char* s);
+char* formatHeader(req_header_t* header);
+
 char* decodeUri(char* uri);
 char* resolveSafePath(char* path, config_t* config);
 
 char* interpretCode(http_resp_code_t code);
 char* getMime(char* path);
 
-char* resp_header(http_resp_code_t code, const char* mime, char* data, long dlen, config_t* config, char* options);
+char* resp_header(http_resp_code_t code, const char* mime, char* data, size_t dlen, config_t* config, char options[]);
 req_header_t* parseHeader(char* reqBuf);
 
