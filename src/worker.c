@@ -170,9 +170,9 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 		char* chunk = (char*) malloc(chunkSize);
 		while (sent < range) {
 			// set cursor to the sent bytes offset
-			fseek(file, start + sent, SEEK_SET);
+			_fseeki64(file, (__int64) start + sent, SEEK_SET);
 
-			size_t r = ((range - sent) > chunkSize) ? chunkSize : range - sent;
+			uint64_t r = ((range - sent) > chunkSize) ? chunkSize : range - sent;
 			fread(chunk, 1, r, file);
 			int snt = send(info->sock, chunk, r, 0);
 			if (snt < 0) {
