@@ -23,6 +23,11 @@
 #error "This source requires the windows UCRT runtime (compile with MSYS2 ucrt64 or MSVC)"
 #endif
 
+
+static char* supportedMethod[] = {
+	"GET", "HEAD", "OPTIONS", "POST"
+};
+
 int serveFile(worker_params_t* info, req_header_t* header, config_t* config);
 static int parseU64(const char *str, uint64_t *out);
 int gmt2time64(const char *str, __time64_t *tout);
@@ -34,6 +39,8 @@ unsigned __stdcall worker(void* a) {
 	config_t* config = param->config;
 	// handle request
 	int n;
+	http_resp_code_t code = METHOD_NOT_ALLOWED;
+	char* resp = NULL;
 	char reqBuf[1024] = {0};
 	char logBuf[128] = {0};
 	if ((n = recv(client, reqBuf, sizeof(reqBuf), 0)) <= 0) {
@@ -53,13 +60,30 @@ unsigned __stdcall worker(void* a) {
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)formatHeader(header));
 #endif
 
-		if (strcasecmp(header->method, "GET") == 0 || strcasecmp(header->method, "HEAD") == 0 ) {
+		if (strcasecmp(header->method, "OPTIONS") == 0 && strcasecmp(header->path, "*") == 0) {
+			code = NO_CONTENT;
+			snprintf(logBuf, sizeof(logBuf)-1, "%s %s %d no content", header->method, header->path, code);
+			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(param, logBuf));
+
+			char options[128] = {0};
+			snprintf(options, sizeof(options)-1, "Allow: ");
+			for (int i=0; i<(sizeof(supportedMethod)/sizeof(supportedMethod[0])); i++)
+				snprintf(options+strlen(options), sizeof(options)-strlen(options)-1, "%s%s", (i!=0) ? ", " : "", supportedMethod[i]);
+
+			snprintf(options+strlen(options), sizeof(options)-strlen(options)-1, "\r\nContent-Length: 0\r\n");
+			resp = resp_header(code, NULL, NULL, 0, NULL, options);
+			if (resp) send(client, resp, strlen(resp), 0);
+		} else if (strcasecmp(header->method, "GET") == 0 ||
+							strcasecmp(header->method, "HEAD") == 0 ||
+							strcasecmp(header->method, "OPTIONS") == 0) {
 			serveFile(param, header, config);
 		} else {
-			snprintf(logBuf, sizeof(logBuf) - 1, "%s %s %s", param->ip, header->method, header->path);
-			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
-			char* s = "Method not implemented";
-			char* resp = resp_header(NOT_IMPLEMENTED, MIME_plain, s, strlen(s), config, "");
+			code = METHOD_NOT_ALLOWED;
+			snprintf(logBuf, sizeof(logBuf)-1, "%s %s %d method not allowed", header->method, header->path, code);
+			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(param, logBuf));
+
+			char* s = "Method not allowed";
+			resp = resp_header(code, MIME_plain, s, strlen(s), config, "");
 			if (resp) send(client, resp, strlen(resp), 0);
 		}
 
@@ -111,6 +135,22 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 		code = NOT_FOUND;
 		snprintf(logBuf, bufSize, "%s %s %d not found", header->method, header->path, code);
 		goto exit_error;
+	}
+
+	// handle OPTIONS
+	if (strcasecmp(header->method, "OPTIONS") == 0) {
+		snprintf(options, sizeof(options)-1,
+			"Allow: GET, HEAD, OPTIONS\r\n"
+			"Content-Length: 0\r\n"
+		);
+
+		code = NO_CONTENT;
+		resp = resp_header(code, NULL, NULL, 0, NULL, options);
+		send(info->sock, resp, strlen(resp), 0);
+
+		snprintf(logBuf, bufSize, "%s %s %d no content", header->method, header->path, code);
+		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
+		goto exit_clean;
 	}
 
 	// get mime type

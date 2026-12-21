@@ -151,3 +151,29 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 		print(data.decode("utf-8"), flush=True, end="")
 
 	print("\n")
+
+
+# options * test
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+	barner("options * test")
+	s.connect(server)
+	s.sendall("OPTIONS * HTTP/1.1\r\nHost: localhost:8080\r\n\r\n".encode("utf-8"))
+	while True:
+		data = s.recv(1024)
+		if len(data) <= 0: break
+		print(data.decode("utf-8"), flush=True, end="")
+
+	print("\n")
+
+
+# options test
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+	barner("options / test")
+	s.connect(server)
+	s.sendall("OPTIONS /test.txt HTTP/1.1\r\nHost: localhost:8080\r\n\r\n".encode("utf-8"))
+	while True:
+		data = s.recv(1024)
+		if len(data) <= 0: break
+		print(data.decode("utf-8"), flush=True, end="")
+
+	print("\n")

@@ -139,13 +139,18 @@ char* interpretCode(http_resp_code_t code) {
 	char* e;
 	switch(code) {
 		case OK: 								e = "Ok"; break;
+		case NO_CONTENT:				e = "No Content"; break;
 		case PARTIAL: 					e = "Partial Content"; break;
+
+		case NOT_MODIFIED:			e = "Not Modified"; break;
+
 		case BAD_REQUEST: 			e = "Bad Request"; break;
 		case FORBIDDEN: 				e = "Unauthorized"; break;
-		case NOT_MODIFIED:			e = "Not Modified"; break;
 		case NOT_FOUND: 				e = "File Not Found"; break;
+		case METHOD_NOT_ALLOWED:e = "Method Not Allowed"; break;
 		case OUT_OF_RANGE:			e = "Range Not Satisfiable"; break;
-		case NOT_IMPLEMENTED: 	e = "Unsupported Method"; break;
+
+		case NOT_IMPLEMENTED: 	e = "Not Implemented"; break;
 		case SERVER_ERROR: 
 		default: e = "Internal server error";
 	};
@@ -269,8 +274,8 @@ char* resp_header(http_resp_code_t code, const char* mime, char* data, size_t dl
 	if (!c_loc) c_loc = _create_locale(LC_TIME, "C");
 
 	char* resp = (char*) malloc(1024 + dlen);
-	if (!resp) return NULL;
 	char* codestr = interpretCode(code);
+	if (!resp || !codestr) return NULL;
 
 	struct tm gmt;
 	char date[32] = {0};
@@ -281,8 +286,8 @@ char* resp_header(http_resp_code_t code, const char* mime, char* data, size_t dl
 		date[0] = '\0';
 	}
 	
-	if (code == NOT_MODIFIED) {
-		snprintf(resp, 1024 + dlen - 1, 
+	if (code == NOT_MODIFIED || code == NO_CONTENT) {
+		snprintf(resp, 1024, 
 			"HTTP/1.1 %d %s\r\n"
 			"Date: %s\r\n"
 			"%s"
