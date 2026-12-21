@@ -170,11 +170,15 @@ char* formatHeader(req_header_t* header) {
 		"[RANGE] %s\r\n"
 		"[IF-NONE-MATCH] %s\r\n"
 		"[IF-MODIFIED-SINCE] %s\r\n"
+		"[ORIGIN] %s\r\n"
+		"[ACCESS-CONTROL-REQUEST-METHOD] %s\r\n"
+		"[ACCESS-CONTROL-REQUEST-HEADERS] %s\r\n"
 		"[USER-AGENT] %s\r\n"
 		"[OPTIONS] %s\r\n"
 		"----------------------------\r\n",
 		header->method, header->path, header->version, header->host, header->accept,
-		header->referer, header->range, header->ifNoneMatch, header->ifModifiedSince, header->userAgent, header->options
+		header->referer, header->range, header->ifNoneMatch, header->ifModifiedSince,
+		header->origin, header->ACRMethod, header->ACRHeaders, header->userAgent, header->options
 	);
 	return buf;
 }
@@ -204,6 +208,10 @@ req_header_t* parseHeader(char* reqBuf) {
 
 	header->ifNoneMatch			= NULL;
 	header->ifModifiedSince	= NULL;
+
+	header->origin					= NULL;
+	header->ACRMethod				= NULL;
+	header->ACRHeaders			= NULL;
 
 	header->options					= NULL;
 	
@@ -242,6 +250,18 @@ req_header_t* parseHeader(char* reqBuf) {
 			tok += strlen(key_if_modified_since);
 			cln = cleanSpace(tok);
 			header->ifModifiedSince = cln ? strdup(cln) : NULL;
+		} else if (strncasecmp(tok, key_origin, strlen(key_origin)) == 0) {
+			tok += strlen(key_origin);
+			cln = cleanSpace(tok);
+			header->origin = cln ? strdup(cln) : NULL;
+		} else if (strncasecmp(tok, key_access_control_request_method, strlen(key_access_control_request_method)) == 0) {
+			tok += strlen(key_access_control_request_method);
+			cln = cleanSpace(tok);
+			header->ACRMethod = cln ? strdup(cln) : NULL;
+		} else if (strncasecmp(tok, key_access_control_request_headers, strlen(key_access_control_request_headers)) == 0) {
+			tok += strlen(key_access_control_request_headers);
+			cln = cleanSpace(tok);
+			header->ACRHeaders = cln ? strdup(cln) : NULL;
 		} else {
 			// passing the rest to options
 			int offset, size = strlen(tok) + 3;
@@ -310,4 +330,3 @@ char* resp_header(http_resp_code_t code, const char* mime, char* data, size_t dl
 	}
 	return resp;
 }
-

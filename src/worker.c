@@ -139,17 +139,25 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 
 	// handle OPTIONS
 	if (strcasecmp(header->method, "OPTIONS") == 0) {
+		code = NO_CONTENT;
 		snprintf(options, sizeof(options)-1,
 			"Allow: GET, HEAD, OPTIONS\r\n"
 			"Content-Length: 0\r\n"
 		);
+		snprintf(logBuf, bufSize, "%s %s %d no content", header->method, header->path, code);
+		if (header->origin && header->ACRMethod && header->ACRHeaders) {
+			snprintf(options+strlen(options), sizeof(options)-strlen(options)-1,
+				"Access-Control-Allow-Origin: *\r\n"
+				"Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n"
+				"Access-Control-Allow-Headers: If-None-Match, If-Modified-Since, Content-Type\r\n"
+				"Access-Control-Max-Age: 86400\r\n"
+			);
+			snprintf(logBuf+strlen(logBuf), bufSize-strlen(logBuf)-1, " (origin>%s)", header->origin);
+		}
+		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
 
-		code = NO_CONTENT;
 		resp = resp_header(code, NULL, NULL, 0, NULL, options);
 		send(info->sock, resp, strlen(resp), 0);
-
-		snprintf(logBuf, bufSize, "%s %s %d no content", header->method, header->path, code);
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
 		goto exit_clean;
 	}
 

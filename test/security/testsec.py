@@ -177,3 +177,16 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 		print(data.decode("utf-8"), flush=True, end="")
 
 	print("\n")
+
+
+# options cors security test
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+	barner("options cors test")
+	s.connect(server)
+	s.sendall("OPTIONS /test.txt HTTP/1.1\r\nHost: localhost:8080\r\nOrigin: http://localhost:3000\r\nAccess-Control-Request-Method: GET\r\nAccess-Control-Request-Headers: If-None-Match\r\n\r\n".encode("utf-8"))
+	while True:
+		data = s.recv(1024)
+		if len(data) <= 0: break
+		print(data.decode("utf-8"), flush=True, end="")
+
+	print("\n")
