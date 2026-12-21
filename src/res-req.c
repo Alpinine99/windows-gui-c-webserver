@@ -2,12 +2,18 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+
+#include <locale.h>
 #include <time.h>
 
 #include <windows.h>
 
 #include <res-req.h>
 #include <http_mime.h>
+
+#ifndef _UCRT
+#error "This source requires the windows UCRT runtime (compile with MSYS2 ucrt64 or MSVC)"
+#endif
 
 
 static int hex2int(char c);
@@ -136,9 +142,10 @@ char* interpretCode(http_resp_code_t code) {
 		case PARTIAL: 					e = "Partial Content"; break;
 		case BAD_REQUEST: 			e = "Bad Request"; break;
 		case FORBIDDEN: 				e = "Unauthorized"; break;
+		case NOT_MODIFIED:			e = "Not Modified"; break;
 		case NOT_FOUND: 				e = "File Not Found"; break;
 		case OUT_OF_RANGE:			e = "Range Not Satisfiable"; break;
-		case NOT_IMPLEMENTED: 	e = "Internal Server Error"; break;
+		case NOT_IMPLEMENTED: 	e = "Unsupported Method"; break;
 		case SERVER_ERROR: 
 		default: e = "Internal server error";
 	};
@@ -156,11 +163,13 @@ char* formatHeader(req_header_t* header) {
 		"[ACCEPT] %s\r\n"
 		"[REFERRER] %s\r\n"
 		"[RANGE] %s\r\n"
+		"[IF-NONE-MATCH] %s\r\n"
+		"[IF-MODIFIED-SINCE] %s\r\n"
 		"[USER-AGENT] %s\r\n"
 		"[OPTIONS] %s\r\n"
 		"----------------------------\r\n",
 		header->method, header->path, header->version, header->host, header->accept,
-		header->referer, header->range, header->userAgent, header->options
+		header->referer, header->range, header->ifNoneMatch, header->ifModifiedSince, header->userAgent, header->options
 	);
 	return buf;
 }
@@ -178,15 +187,20 @@ char* cleanSpace(char* s) {
 req_header_t* parseHeader(char* reqBuf) {
 	req_header_t* header = (req_header_t*) malloc(sizeof(req_header_t));
 	if (!header) return NULL;
-	header->method		= NULL;
-	header->path			= NULL;
-	header->version		= NULL;
-	header->host			= NULL;
-	header->referer		= NULL;
-	header->accept		= NULL;
-	header->userAgent	= NULL;
-	header->options		= NULL;
-	header->range			= NULL;
+	header->method					= NULL;
+	header->path						= NULL;
+	header->version					= NULL;
+
+	header->accept					= NULL;
+	header->host						= NULL;
+	header->referer					= NULL;
+	header->userAgent				= NULL;
+	header->range						= NULL;
+
+	header->ifNoneMatch			= NULL;
+	header->ifModifiedSince	= NULL;
+
+	header->options					= NULL;
 	
 	const char *del = "\r\n";
 	char *ctx;
@@ -215,6 +229,14 @@ req_header_t* parseHeader(char* reqBuf) {
 			tok += strlen(key_range);
 			cln = cleanSpace(tok);
 			header->range = cln ? strdup(cln) : NULL;
+		} else if (strncasecmp(tok, key_if_none_match, strlen(key_if_none_match)) == 0) {
+			tok += strlen(key_if_none_match);
+			cln = cleanSpace(tok);
+			header->ifNoneMatch = cln ? strdup(cln) : NULL;
+		} else if (strncasecmp(tok, key_if_modified_since, strlen(key_if_modified_since)) == 0) {
+			tok += strlen(key_if_modified_since);
+			cln = cleanSpace(tok);
+			header->ifModifiedSince = cln ? strdup(cln) : NULL;
 		} else {
 			// passing the rest to options
 			int offset, size = strlen(tok) + 3;
@@ -243,26 +265,44 @@ req_header_t* parseHeader(char* reqBuf) {
 }
 
 char* resp_header(http_resp_code_t code, const char* mime, char* data, size_t dlen, config_t* config, char options[]) {
+	static _locale_t c_loc = NULL;
+	if (!c_loc) c_loc = _create_locale(LC_TIME, "C");
+
 	char* resp = (char*) malloc(1024 + dlen);
 	if (!resp) return NULL;
 	char* codestr = interpretCode(code);
+
+	struct tm gmt;
 	char date[32] = {0};
 	time_t now = time(NULL);
-	struct tm gmt;
-	if (gmtime_s(&gmt, &now)) strftime(date, sizeof(date), "%a, %d %b %Y %H:%M:%S GMT", &gmt);
-
-	snprintf(resp, 1024 + dlen - 1, 
-		"HTTP/1.1 %d %s\r\n"
-		"Date: %s\r\n"
-		"Content-Type: %s; charset=utf-8\r\n"
-		"Content-Length: %d\r\n"
-		"Server: %s\r\n"
-		"%s"
-		"Cache-Control: no-cache\r\n\r\n"
-		"%s\0",
-		code, codestr, date, mime, dlen,
-		config->serverName, options, data ? data : ""
-	);
+	// _strftime_l requires mingw-w64-ucrt-x86_64-gcc to link
+	if (_gmtime64_s(&gmt, &now) != 0 ||
+		_strftime_l(date, sizeof(date), "%a, %d %b %Y %H:%M:%S GMT", &gmt, c_loc) == 0) {
+		date[0] = '\0';
+	}
+	
+	if (code == NOT_MODIFIED) {
+		snprintf(resp, 1024 + dlen - 1, 
+			"HTTP/1.1 %d %s\r\n"
+			"Date: %s\r\n"
+			"%s"
+			"Cache-Control: no-cache\r\n\r\n",
+			code, codestr, date, options
+		);
+	} else {
+		snprintf(resp, 1024 + dlen - 1, 
+			"HTTP/1.1 %d %s\r\n"
+			"Date: %s\r\n"
+			"Content-Type: %s; charset=utf-8\r\n"
+			"Content-Length: %d\r\n"
+			"Server: %s\r\n"
+			"%s"
+			"Cache-Control: no-cache\r\n\r\n"
+			"%s\0",
+			code, codestr, date, mime, dlen,
+			config->serverName, options, data ? data : ""
+		);
+	}
 	return resp;
 }
 

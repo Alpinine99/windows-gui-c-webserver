@@ -8,6 +8,9 @@
 #include <errno.h>
 #include <stdint.h>
 
+#include <locale.h>
+#include <time.h>
+
 #include <windows.h>
 
 #include <defs.h>
@@ -16,9 +19,13 @@
 
 #include <worker.h>
 
+#ifndef _UCRT
+#error "This source requires the windows UCRT runtime (compile with MSYS2 ucrt64 or MSVC)"
+#endif
 
 int serveFile(worker_params_t* info, req_header_t* header, config_t* config);
 static int parseU64(const char *str, uint64_t *out);
+file_validator_t genValidator(struct _stat64 st);
 
 unsigned __stdcall worker(void* a) {
 	worker_params_t* param = (worker_params_t*) a;
@@ -45,7 +52,7 @@ unsigned __stdcall worker(void* a) {
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)formatHeader(header));
 #endif
 
-		if (strcasecmp(header->method, "GET") == 0) {
+		if (strcasecmp(header->method, "GET") == 0 || strcasecmp(header->method, "HEAD") == 0 ) {
 			serveFile(param, header, config);
 		} else {
 			snprintf(logBuf, sizeof(logBuf) - 1, "%s %s %s", param->ip, header->method, header->path);
@@ -68,8 +75,8 @@ cleanup:
 int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 	struct _stat64 st;
 	char *fullpath = NULL, *ext = NULL, *mime = NULL, *resp = NULL;
-	char options[512] = {0}, logBuf[256] = {0}; FILE *file = NULL;
-	http_resp_code_t code = OK;
+	char options[1024] = {0}, logBuf[256] = {0}; FILE *file = NULL;
+	http_resp_code_t code = OK; file_validator_t validator;
 	size_t bufSize = sizeof(logBuf) - 1;
 	uint64_t start, end;
 
@@ -109,8 +116,46 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 	mime = getMime(fullpath);
 
 	// handle not modified
-	snprintf(options, sizeof(options), "Accept-Ranges: bytes\r\n");
+	validator = genValidator(st);
+	if (header->ifNoneMatch) {
+		// handle If-None-Match: * and If-None-Match: "69480110-1400"
+		if (strncmp(header->ifNoneMatch, validator.etag, strlen(validator.etag)) == 0 || strncmp(header->ifNoneMatch, "*", strlen("*")) == 0)
+			code = NOT_MODIFIED;
+		else if (strstr(header->ifNoneMatch, "W/")) {
+			// handle If-None-Match: "old-etag-111", W/"69480110-1400"
+			char* etag = strchr(header->ifNoneMatch, '/');
+			if (etag) {
+				etag++;
+				if (strncmp(etag, validator.etag, strlen(validator.etag)) == 0)
+					code = NOT_MODIFIED;
+			}
+		}
+	} else if (header->ifModifiedSince) {
+		// handle If-Modified-Since: Mon, 21 Dec 2026 12:30:00 GMT
+	}
 
+	if (code == NOT_MODIFIED) {
+		snprintf(options, sizeof(options),
+			"ETag: %s\r\n"
+			"Last-Modified: %s\r\n",
+			validator.etag, validator.last_mod
+		);
+		resp = resp_header(code, NULL, NULL, 0, NULL, options);
+		send(info->sock, resp, strlen(resp), 0);
+
+		snprintf(logBuf, bufSize, "%s %s %d not modified", header->method, header->path, code);
+		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
+		goto exit_clean;
+	}
+
+	// enter default header options
+	snprintf(options, sizeof(options),
+		"ETag: %s\r\n"
+		"Last-Modified: %s\r\n"
+		"Accept-Ranges: bytes\r\n",
+		validator.etag, validator.last_mod
+	);
+	
 	start = 0; end = st.st_size;
 	// handle partial download
 	if (header->range) {
@@ -159,6 +204,14 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 	);
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
 
+	// handle HEAD before opening the file
+	if (strcasecmp(header->method, "HEAD") == 0) {
+		uint64_t range = end - start;
+		resp = resp_header(code, mime, NULL, range, config, options);
+		send(info->sock, resp, strlen(resp), 0);
+		goto exit_clean;
+	}
+
 	// serve file
 	file = fopen(fullpath, "rb");
 	if (!file) {
@@ -197,15 +250,17 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 		if (code == -1 || code == SERVER_ERROR) goto exit_error;
 	}
 
+exit_clean:
 	if(fullpath) free(fullpath);
 	if(path) free(path);
-	return 0;
+	if(resp) free(resp);
+	return code;
 
 exit_error:
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
 
 	if (code != -1) {
-		char *e = interpretCode(code);
+		char *e = (strcasecmp(header->method, "HEAD") == 0) ? "\0" : interpretCode(code);
 		if (code == OUT_OF_RANGE) snprintf(options, sizeof(options), "Content-Range: bytes */%zu\r\n", st.st_size);
 		else snprintf(options, sizeof(options), "\0");
 		resp = resp_header(code, MIME_plain, e, strlen(e), config, options);
@@ -214,7 +269,25 @@ exit_error:
 
 	if(fullpath) free(fullpath);
 	if(path) free(path);
+	if(resp) free(resp);
 	return code;
+}
+
+file_validator_t genValidator(struct _stat64 st) {
+	// only created once when this function is ran else reuse the existing
+	static _locale_t c_loc = NULL;
+	if (!c_loc) c_loc = _create_locale(LC_TIME, "C");
+	file_validator_t fvalid;
+	struct tm gmt;
+	// _strftime_l requires mingw-w64-ucrt-x86_64-gcc to link
+	if (_gmtime64_s(&gmt, &st.st_mtime) != 0 ||
+		_strftime_l(fvalid.last_mod, sizeof(fvalid.last_mod), "%a, %d %b %Y %H:%M:%S GMT", &gmt, c_loc) == 0) {
+		fvalid.last_mod[0] = '\0';
+	}
+	snprintf(fvalid.etag, sizeof(fvalid.etag), "\"%llx-%llx\"", 
+		(unsigned long long) st.st_mtime, (unsigned long long) st.st_size
+	);
+	return fvalid;
 }
 
 static int parseU64(const char *str, uint64_t *out) {

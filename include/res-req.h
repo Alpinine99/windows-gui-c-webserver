@@ -2,16 +2,19 @@
 
 #include <cache-config.h>
 
-#define key_host				"host:"
-#define key_accept			"accept:"
-#define key_referer			"referer:"
-#define key_range				"range:"
-#define key_user_agent	"user-agent:"
+#define key_host									"host:"
+#define key_accept								"accept:"
+#define key_referer								"referer:"
+#define key_range									"range:"
+#define key_user_agent						"user-agent:"
+#define key_if_none_match					"If-None-Match:"
+#define key_if_modified_since			"If-Modified-Since:"
 
 
 typedef enum {
 	OK 										= 200,
 	PARTIAL								= 206,
+	NOT_MODIFIED					= 304,
 	BAD_REQUEST 					= 400,
 	FORBIDDEN 						= 401,
 	NOT_FOUND 						= 404,
@@ -26,11 +29,13 @@ typedef struct {
 	char* version;
 
 	char* accept;
-
 	char* host;
 	char* referer;
 	char* userAgent;
 	char* range;
+
+	char* ifNoneMatch;
+	char* ifModifiedSince;
 
 	char* options;
 } req_header_t;

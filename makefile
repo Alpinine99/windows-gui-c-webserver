@@ -1,6 +1,6 @@
-CC := gcc
+CC := x86_64-w64-mingw32-gcc
 
-CC_FLAGS := -Iinclude -DNDEBUG=0
+CC_FLAGS := -Iinclude -DNDEBUG=1
 LD_FLAGS := -mwindows -lws2_32
 
 SOURCES := $(wildcard src/*.c)
@@ -24,4 +24,3 @@ clean:
 	$(RM) -r build
 
 .PHONY: all run clean
-

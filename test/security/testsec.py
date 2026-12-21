@@ -87,3 +87,54 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 
 	print("\n")
 
+
+# head partial test
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+	barner("head partial test")
+	s.connect(server)
+	s.sendall("HEAD /hello%20mate.txt HTTP/1.1\r\nHost: localhost:8080\r\nRange: bytes=0-\r\n\r\n".encode("utf-8"))
+	while True:
+		data = s.recv(1024)
+		if len(data) <= 0: break
+		print(data.decode("utf-8"), flush=True, end="")
+
+	print("\n")
+
+
+# head not found test
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+	barner("head not found test")
+	s.connect(server)
+	s.sendall("HEAD /invalid-file.md HTTP/1.1\r\nHost: localhost:8080\r\n\r\n".encode("utf-8"))
+	while True:
+		data = s.recv(1024)
+		if len(data) <= 0: break
+		print(data.decode("utf-8"), flush=True, end="")
+
+	print("\n")
+
+
+# not modified test
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+	barner("not modified test")
+	s.connect(server)
+	s.sendall("GET /hello%20mate.txt HTTP/1.1\r\nHost: localhost:8080\r\nIf-None-Match: *\r\n\r\n".encode("utf-8"))
+	while True:
+		data = s.recv(1024)
+		if len(data) <= 0: break
+		print(data.decode("utf-8"), flush=True, end="")
+
+	print("\n")
+
+
+# not modified test
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+	barner("not modified legacy test")
+	s.connect(server)
+	s.sendall("GET /hello%20mate.txt HTTP/1.1\r\nHost: localhost:8080\r\nIf-None-Match: \"old-etag-111\", W/\"6b26913f-65\"\r\n\r\n".encode("utf-8"))
+	while True:
+		data = s.recv(1024)
+		if len(data) <= 0: break
+		print(data.decode("utf-8"), flush=True, end="")
+
+	print("\n")
