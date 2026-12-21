@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <windows.h>
 
@@ -159,6 +160,11 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 		case WM_APP_MSG_LINE: {
 			char *text = (char*)lp;
+#if NDEBUG != 1
+			FILE* f = fopen("debug.log", "a");
+			fwrite(text, 1, strlen(text), f);
+			fclose(f);
+#endif
 			printConsole(hConsoleEdit, text);
 			free(text);
 			return 0;

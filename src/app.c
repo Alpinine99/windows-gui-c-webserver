@@ -217,18 +217,18 @@ unsigned __stdcall App(void *arg) {
 	snprintf(logBuf, sizeof(logBuf)-1, "Server running on http://%s:%d", config->address, config->port);
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
 
+	struct sockaddr_in caddr = {0};
+	socklen_t len = sizeof(caddr);
 	while (!stopProcess) {
 		LONG count = InterlockedCompareExchange(&threadCount, 0, 0);
 		if (count > MAX_THREADS) {
 			snprintf(logBuf, sizeof(logBuf)-1, "Thread poll limit reached");
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
-			Sleep(100);
+			Sleep(5);
 			continue;
 		}
 
 		// webserver
-		struct sockaddr_in caddr = {0};
-		socklen_t len = sizeof(caddr);
 		SOCKET client = accept(server, (struct sockaddr*) &caddr, &len);
 		if (client == INVALID_SOCKET) {
 			snprintf(logBuf, sizeof(logBuf)-1, "accept: %d", WSAGetLastError());
@@ -236,10 +236,16 @@ unsigned __stdcall App(void *arg) {
 			continue;
 		}
 		
-		worker_params_t* param = (worker_params_t*) malloc(sizeof(worker_params_t));	
-		param->id = threadCount;
+		worker_params_t* param = (worker_params_t*) malloc(sizeof(worker_params_t));
+		if (!param) {
+			snprintf(logBuf, sizeof(logBuf)-1, "failed to create thread param");
+			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
+			closesocket(client);
+			continue;
+		}
 		param->sock = client;
 		param->config = config;
+		param->id = (int) threadCount;
 		param->threadCount = &threadCount;
 		InetNtopA(AF_INET, &caddr.sin_addr, param->ip, INET_ADDRSTRLEN);
 
@@ -265,7 +271,7 @@ unsigned __stdcall App(void *arg) {
 			CloseHandle((HANDLE) hThread);
 		} else {
 			// thread creation failed
-			snprintf(logBuf, sizeof(logBuf)-1, "failed to start worker thread for %s, code=%d", param->ip, hThread);
+			snprintf(logBuf, sizeof(logBuf)-1, "failed to start worker thread for %s, code=%d", param->ip, (int) hThread);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(logBuf));
 			InterlockedDecrement(&threadCount);
 			closesocket(client);

@@ -29,17 +29,20 @@ unsigned __stdcall worker(void* a) {
 	char reqBuf[1024] = {0};
 	char logBuf[128] = {0};
 	if ((n = recv(client, reqBuf, sizeof(reqBuf), 0)) <= 0) {
-		if (n == 0) snprintf(logBuf, sizeof(logBuf) - 1, "recv: client disconnected");
-		else snprintf(logBuf, sizeof(logBuf) - 1, "recv error code: %d", WSAGetLastError());
+		if (n == 0) snprintf(logBuf, sizeof(logBuf)-1, "recv: client disconnected");
+		else snprintf(logBuf, sizeof(logBuf)-1, "recv error code: %d", WSAGetLastError());
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
 	} else {
 		reqBuf[n] = '\0';
 
 		// header parsing
 		req_header_t* header = parseHeader(reqBuf);
+		if (!header) {
+			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning("failed to interpret headers"));
+			goto cleanup;
+		}
 #if NDEBUG != 1
-		logBuf = formatHeader(header);
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logBuf);
+		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)formatHeader(header));
 #endif
 
 		if (strcasecmp(header->method, "GET") == 0) {
@@ -49,11 +52,13 @@ unsigned __stdcall worker(void* a) {
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
 			char* s = "Method not implemented";
 			char* resp = resp_header(NOT_IMPLEMENTED, MIME_plain, s, strlen(s), config, "");
-			send(client, resp, strlen(resp), 0);
+			if (resp) send(client, resp, strlen(resp), 0);
 		}
 
 		if (header) free(header);
 	}
+
+cleanup:
 	InterlockedDecrement(param->threadCount);
 	closesocket(client);
 	free(param);
@@ -62,7 +67,7 @@ unsigned __stdcall worker(void* a) {
 
 int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 	struct _stat64 st;
-	char* fullpath, *ext = NULL, *mime = NULL, *resp = NULL;
+	char *fullpath = NULL, *ext = NULL, *mime = NULL, *resp = NULL;
 	char options[512] = {0}, logBuf[256] = {0}; FILE *file = NULL;
 	http_resp_code_t code = OK;
 	size_t bufSize = sizeof(logBuf) - 1;
@@ -161,30 +166,35 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 		snprintf(logBuf, bufSize, "%s %s %d server error (failed to open file)", header->method, header->path, code);
 		goto exit_error;
 	} else {
-		size_t range = end - start;
-		resp = resp_header(code, mime, NULL, range, config, options);
-		send(info->sock, resp, strlen(resp), 0);
-
 		// 32 kb chunk on heap, thread only get 1mb of stack
-		size_t sent = 0, chunkSize = 1024 * 32;
+		uint64_t sent = 0, chunkSize = 1024 * 32;
 		char* chunk = (char*) malloc(chunkSize);
-		while (sent < range) {
-			// set cursor to the sent bytes offset
-			_fseeki64(file, (__int64) start + sent, SEEK_SET);
+		if (!chunk) {
+			code = SERVER_ERROR;
+			snprintf(logBuf, bufSize, "%s %s %d server error (malloc failed)", header->method, header->path, code);
+		} else {
+			uint64_t range = end - start;
+			resp = resp_header(code, mime, NULL, range, config, options);
+			send(info->sock, resp, strlen(resp), 0);
 
-			uint64_t r = ((range - sent) > chunkSize) ? chunkSize : range - sent;
-			fread(chunk, 1, r, file);
-			int snt = send(info->sock, chunk, r, 0);
-			if (snt < 0) {
-				code = -1;
-				snprintf(logBuf, bufSize, "socket error: %d", WSAGetLastError());
-				break;
+			while (sent < range) {
+				// set cursor to the sent bytes offset
+				_fseeki64(file, (__int64) start + sent, SEEK_SET);
+
+				uint64_t r = ((range - sent) > chunkSize) ? chunkSize : range - sent;
+				fread(chunk, 1, r, file);
+				int snt = send(info->sock, chunk, r, 0);
+				if (snt < 0) {
+					code = -1;
+					snprintf(logBuf, bufSize, "socket error: %d", WSAGetLastError());
+					break;
+				}
+				sent += snt;
 			}
-			sent += snt;
+			if (chunk) free(chunk);
 		}
-		free(chunk);
 		fclose(file);
-		if (code == -1) goto exit_error;
+		if (code == -1 || code == SERVER_ERROR) goto exit_error;
 	}
 
 	if(fullpath) free(fullpath);
@@ -209,7 +219,7 @@ exit_error:
 
 static int parseU64(const char *str, uint64_t *out) {
 	if (!str || !isdigit((unsigned char)str[0])) return 1;
-	errno = 1;
+	errno = 0;
 	char *endptr = NULL;
 	unsigned long long val = strtoull(str, &endptr, 10);
 	if (errno == ERANGE || *endptr != '\0') return 1;

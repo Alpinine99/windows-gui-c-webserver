@@ -4,4 +4,4 @@ build/*
 site/*
 *.swp
 .vscode/*
-
+debug.log
