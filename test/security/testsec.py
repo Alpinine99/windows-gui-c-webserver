@@ -138,3 +138,16 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 		print(data.decode("utf-8"), flush=True, end="")
 
 	print("\n")
+
+
+# not modified if-modified-since test
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+	barner("not modified if-modified-since test")
+	s.connect(server)
+	s.sendall("GET /hello%20mate.txt HTTP/1.1\r\nHost: localhost:8080\r\nIf-Modified-Since: Sat, 19 Dec 2026 14:14:20 GMT\r\n\r\n".encode("utf-8"))
+	while True:
+		data = s.recv(1024)
+		if len(data) <= 0: break
+		print(data.decode("utf-8"), flush=True, end="")
+
+	print("\n")

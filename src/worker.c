@@ -25,6 +25,7 @@
 
 int serveFile(worker_params_t* info, req_header_t* header, config_t* config);
 static int parseU64(const char *str, uint64_t *out);
+int gmt2time64(const char *str, __time64_t *tout);
 file_validator_t genValidator(struct _stat64 st);
 
 unsigned __stdcall worker(void* a) {
@@ -132,6 +133,8 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 		}
 	} else if (header->ifModifiedSince) {
 		// handle If-Modified-Since: Mon, 21 Dec 2026 12:30:00 GMT
+		__time64_t clientMtime;
+		if (gmt2time64(header->ifModifiedSince, &clientMtime) == 0 && clientMtime >= st.st_mtime) code = NOT_MODIFIED;
 	}
 
 	if (code == NOT_MODIFIED) {
@@ -288,6 +291,46 @@ file_validator_t genValidator(struct _stat64 st) {
 		(unsigned long long) st.st_mtime, (unsigned long long) st.st_size
 	);
 	return fvalid;
+}
+
+int gmt2time64(const char *str, __time64_t *tout) {
+	if (!str || !tout) return 1;
+	char wkday[4], monStr[4], tz[4];
+	int day, year, hour, min, sec;
+
+	// Parses "Mon, 21 Dec 2026 12:30:00 GMT"
+	if (sscanf(str, "%3s, %2d %3s %4d %2d:%2d:%2d %3s",
+		wkday, &day, monStr, &year, &hour, &min, &sec, tz) != 8)
+		return 1;
+
+	// year cannot be less that epoch 0
+	if (strcmp(tz, "GMT") != 0 || year < 1970) return 1;
+
+	static const char *MONTHS[] = {
+		"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+		"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+	};
+	int mon = -1;
+	for (int i=0; i<12; i++) {
+		if (strcmp(monStr, MONTHS[i]) == 0) {
+			mon = i; break;
+		}
+	}
+	if (mon < 0) return 1;
+	
+	struct tm t = {
+		.tm_mday  = day,
+		.tm_mon   = mon,
+		.tm_year	= year - 1900,
+		.tm_hour	= hour,
+		.tm_min		= min,
+		.tm_sec		= sec
+	};
+
+	__time64_t parsed = _mkgmtime64(&t);
+	if (parsed == -1) return 1;
+	*tout = parsed;
+	return 0;
 }
 
 static int parseU64(const char *str, uint64_t *out) {
