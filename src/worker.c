@@ -23,10 +23,11 @@
 
 
 static char* supportedMethod[] = {
-	"GET", "HEAD", "OPTIONS", "POST"
+	"GET", "HEAD", "OPTIONS", "PUT"
 };
 
-int serveFile(worker_params_t* info, req_header_t* header, config_t* config);
+int server(const worker_params_t* info, const req_header_t* header, const config_t* config);
+int putAllowed(const config_t* config, const char* target);
 int gmt2time64(const char *str, __time64_t *tout);
 file_validator_t genValidator(struct _stat64 st);
 
@@ -70,10 +71,9 @@ unsigned __stdcall worker(void* a) {
 			snprintf(options+strlen(options), sizeof(options)-strlen(options)-1, "\r\nContent-Length: 0\r\n");
 			resp = resp_header(code, NULL, NULL, 0, NULL, options);
 			if (resp) send(client, resp, strlen(resp), 0);
-		} else if (strcasecmp(header->method, "GET") == 0 ||
-							strcasecmp(header->method, "HEAD") == 0 ||
-							strcasecmp(header->method, "OPTIONS") == 0) {
-			serveFile(param, header, config);
+		} else if (strcasecmp(header->method, "GET")  == 0 || strcasecmp(header->method, "HEAD")  == 0 ||
+							strcasecmp(header->method, "PUT")   == 0 ||	strcasecmp(header->method, "OPTIONS") == 0) {
+			server(param, header, config);
 		} else {
 			code = METHOD_NOT_ALLOWED;
 			snprintf(logBuf, sizeof(logBuf)-1, "%s %s %d method not allowed", header->method, header->path, code);
@@ -94,13 +94,19 @@ cleanup:
 	return 0;
 }
 
-int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
+int server(const worker_params_t* info, const req_header_t* header, const config_t* config) {
 	struct _stat64 st;
 	char *fullpath = NULL, *mime = NULL, *resp = NULL;
-	char options[1024] = {0}, logBuf[256] = {0}; FILE *file = NULL;
+	char options[1024] = {'\0'}, logBuf[256] = {0}; FILE *file = NULL;
 	http_resp_code_t code = OK; file_validator_t validator;
 	size_t bufSize = sizeof(logBuf) - 1;
 	uint64_t fsize, start, end;
+
+  char allowedMethods[64] = {0};
+  for (size_t i=0; i<(sizeof(supportedMethod)/sizeof(supportedMethod[0])); i++) {
+    size_t len = strlen(allowedMethods);
+    snprintf(allowedMethods+len, sizeof(allowedMethods)-len-1, "%s%s", (i!=0) ? ", " : "", supportedMethod[i]);
+  }
 
 	// decode url
 	char* path = decodeUri(header->path);
@@ -118,7 +124,84 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 		goto exit_error;
 	}
 
-	// check if is directory
+  // handle put
+	if (strcasecmp(header->method, "PUT") == 0) {
+    char e[64] = {0};
+    char* route = strdup(path);
+    char* secondSlash = strchr(route+1, '/');
+    if (secondSlash) secondSlash[0] = '\0';
+
+    // fails on /uploads/media/test.txt/
+    //          /uploads/media/mail.lst/ 
+    if (putAllowed(config, path) == 0) {
+      // file name validation
+      code = BAD_REQUEST;
+      snprintf(e, sizeof(e)-1, "Bad Request: filename required");
+    } else if (path[strlen(path)-1] == '/') {
+      // trailing slashes on put validation
+      code = BAD_REQUEST;
+      snprintf(e, sizeof(e)-1, "Bad Request: trailing slash in PUT");
+    }
+
+    if (code == BAD_REQUEST) {
+      if (route) free(route);
+      snprintf(options, sizeof(options)-1, "Connection: close\r\n");
+      resp = resp_header(code, MIME_plain, e, strlen(e), config, options);
+      send(info->sock, resp, strlen(resp), 0);	
+
+      snprintf(logBuf, bufSize, "%s %s %d bad request ('%s')", header->method, header->path, code, e);
+      PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
+      goto exit_clean;
+    }
+
+    // check if allowed
+    if (putAllowed(config, route) != 0)  {
+      if (route) free(route);
+      code = METHOD_NOT_ALLOWED;
+      allowedMethods[0] = '\0';
+      for (size_t i=0; i<(sizeof(supportedMethod)/sizeof(supportedMethod[0])); i++) {
+        size_t len = strlen(allowedMethods);
+        if (strcmp(supportedMethod[i], "PUT") != 0)
+          snprintf(allowedMethods+len, sizeof(allowedMethods)-len-1, "%s%s", (i!=0) ? ", " : "", supportedMethod[i]);
+      }
+      snprintf(options, sizeof(options)-1,
+        "Allow: %s\r\n"
+        "Content-Length: 0\r\n"
+        "Connection: close\r\n", allowedMethods
+      );
+      snprintf(logBuf, bufSize, "%s %s %d method not allowed", header->method, header->path, code);
+      goto exit_error;
+    }
+
+    // check if for folder exists
+    char* folderpath = strdup(fullpath);
+    char* lastSlash = strrchr(folderpath, '\\');
+    lastSlash[0] = '\0';
+    if (!(folderpath && _stat64(folderpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR)) {
+      code = CONFLICT;
+      snprintf(e, sizeof(e)-1, "Conflict: parent path missing");
+    } else if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR) {
+      // check if target exists and is a directory
+      code = CONFLICT;
+      snprintf(e, sizeof(e)-1, "Conflict: target is a directory");
+    }
+    if (folderpath) free(folderpath);
+
+    if (code == CONFLICT) {
+      if (route) free(route);
+      snprintf(options, sizeof(options)-1, "Connection: close\r\n");
+      resp = resp_header(code, MIME_plain, e, strlen(e), config, options);
+      send(info->sock, resp, strlen(resp), 0);	
+
+      snprintf(logBuf, bufSize, "%s %s %d conflict ('%s')", header->method, header->path, code, e);
+      PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
+      goto exit_clean;
+    }
+
+    if (route) free(route);
+  }
+
+	// handle get
 	if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR) {
 		size_t flen = strlen(fullpath) + strlen("index.html") + 4;
 		char p[flen];
@@ -138,16 +221,16 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 	if (strcasecmp(header->method, "OPTIONS") == 0) {
 		code = NO_CONTENT;
 		snprintf(options, sizeof(options)-1,
-			"Allow: GET, HEAD, OPTIONS\r\n"
-			"Content-Length: 0\r\n"
+			"Allow: %s\r\n"
+			"Content-Length: 0\r\n", allowedMethods
 		);
 		snprintf(logBuf, bufSize, "%s %s %d no content", header->method, header->path, code);
 		if (header->origin && header->ACRMethod && header->ACRHeaders) {
 			snprintf(options+strlen(options), sizeof(options)-strlen(options)-1,
 				"Access-Control-Allow-Origin: *\r\n"
-				"Access-Control-Allow-Methods: GET, HEAD, OPTIONS\r\n"
+				"Access-Control-Allow-Methods: %s\r\n"
 				"Access-Control-Allow-Headers: If-None-Match, If-Modified-Since, Content-Type\r\n"
-				"Access-Control-Max-Age: 86400\r\n"
+				"Access-Control-Max-Age: 86400\r\n", allowedMethods
 			);
 			snprintf(logBuf+strlen(logBuf), bufSize-strlen(logBuf)-1, " (origin>%s)", header->origin);
 		}
@@ -166,14 +249,14 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 	validator = genValidator(st);
 	if (header->ifNoneMatch) {
 		// handle If-None-Match: * and If-None-Match: "69480110-1400"
-		if (strncmp(header->ifNoneMatch, validator.etag, strlen(validator.etag)) == 0 || strncmp(header->ifNoneMatch, "*", strlen("*")) == 0)
+		if (strcmp(header->ifNoneMatch, validator.etag) == 0 || strcmp(header->ifNoneMatch, "*") == 0)
 			code = NOT_MODIFIED;
 		else if (strstr(header->ifNoneMatch, "W/")) {
 			// handle If-None-Match: "old-etag-111", W/"69480110-1400"
 			char* etag = strchr(header->ifNoneMatch, '/');
 			if (etag) {
 				etag++;
-				if (strncmp(etag, validator.etag, strlen(validator.etag)) == 0)
+				if (strcmp(etag, validator.etag) == 0)
 					code = NOT_MODIFIED;
 			}
 		}
@@ -300,9 +383,9 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 	}
 
 exit_clean:
-	if(fullpath) free(fullpath);
-	if(path) free(path);
-	if(resp) free(resp);
+	if (fullpath) free(fullpath);
+	if (path) free(path);
+	if (resp) free(resp);
 	return code;
 
 exit_error:
@@ -311,7 +394,6 @@ exit_error:
 	if (code != CLIENT_ERROR) {
 		char *e = (strcasecmp(header->method, "HEAD") == 0) ? "" : interpretCode(code);
 		if (code == OUT_OF_RANGE) snprintf(options, sizeof(options), "Content-Range: bytes */%zu\r\n", fsize);
-		else options[0] = '\0';
 		resp = resp_header(code, MIME_plain, e, strlen(e), config, options);
 		send(info->sock, resp, strlen(resp), 0);	
 	}
@@ -320,6 +402,28 @@ exit_error:
 	if(path) free(path);
 	if(resp) free(resp);
 	return code;
+}
+
+int putAllowed(const config_t* config, const char* target) {
+  if (!target) return 1;
+  char* routes = strdup(config->uploadRoutes);
+  char* route = strrchr(routes, ',');
+  // loops over /media,/uploads,/data kinda of structure and return 0 on match with target
+  while (route) {
+    route++;
+    if (strcmp(route, target) == 0) goto allowed;
+    route[-1] = '\0';
+    route = strrchr(routes, ',');
+  }
+  route = routes;
+  if (strcmp(route, target) == 0) goto allowed;
+
+  if (routes) free(routes);
+  return 1;
+
+allowed:
+  if (routes) free(routes);
+  return 0;
 }
 
 file_validator_t genValidator(struct _stat64 st) {
@@ -379,7 +483,7 @@ int gmt2time64(const char *str, __time64_t *tout) {
 	return 0;
 }
 
-char* logRequest(worker_params_t* info, char buf[]) {
+char* logRequest(const worker_params_t* info, const char buf[]) {
 	size_t len = strlen(buf) + 31;
 	char log[len + 1];
 	snprintf(log, len, "(poll:%ld) %d#%s %s", *info->threadCount, info->id, info->ip, buf);

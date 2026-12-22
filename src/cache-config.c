@@ -14,7 +14,7 @@
 
 
 static int parseUploadSize(const char* s, uint64_t *out);
-static int unQuote(config_t* config, int lineNo, char** sp);
+static int unQuote(const config_t* config, int lineNo, char** sp);
 
 int loadConfig(config_t* config) {
 	FILE *file = fopen(CONFIGFILE, "r");
@@ -132,17 +132,18 @@ int loadConfig(config_t* config) {
 			int err = 0;
 			if (routes[0] != '/') err = 1;
 			else {
-				char *cur = strchr(routes, ',');
+				char *cur = strchr(routes+1, '/');
 				while (cur) {
-					if (cur[1] != '/') { err = 1; break; }
-					cur = strchr(cur+1, ',');
+					if (cur[-1] != ',') { err = 1; break; }
+					cur = strchr(cur+1, '/');
 				}
 			}
 			if (err != 0) {
-				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- '%s' ensure all upload routes start with /", lineNo, routes);
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- '%s' ensure all uploads routes contain only one / at the start", lineNo, routes);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
 			}
+      if (routes[strlen(routes)-1] == ',') routes[strlen(routes)-1] = '\0';
 			config->uploadRoutes = strdup(routes);
 		} else if (strncmp(line, KEY_MAX_THREADS, strlen(KEY_MAX_THREADS)) == 0) {
 			char *maxTStr = line + strlen(KEY_MAX_THREADS);
@@ -173,7 +174,7 @@ int loadConfig(config_t* config) {
 	return 0;
 }
 
-static int unQuote(config_t* config, int lineNo, char** sp) {
+static int unQuote(const config_t* config, int lineNo, char** sp) {
 	char *s = *sp;
 	size_t len = strlen(s);
 	// cleanup quotes
@@ -229,7 +230,7 @@ int generateConfig(config_t* config) {
 		"# Files above this will be rejected for uploads, and must be integer no floats\n"
 		KEY_MAX_UPLOAD_SIZE		"\""	 DEFAULT_MAX_UPLOAD_SIZE	"\"\n"
 		"\n"
-		"# Uploads routes are comma separated e.g \"/media,/uploads/images\"\n"
+		"# Uploads routes are comma separated e.g \"/media,/uploads\"\n"
 		"# These translates to paths relatice to website root\n"
 		KEY_UPLOAD_ROUTES			"\"" DEFAULT_UPLOAD_ROUTES			"\"\n"
 		"\n"
@@ -265,7 +266,7 @@ void loadCache(AppCache *cache) {
 	fclose(file);
 }
 
-void storeCache(AppCache *cache) {
+void storeCache(const AppCache *cache) {
 	FILE *file = fopen(CACHEFILE, "wb");
 	if (!file) return;
 	fwrite(cache, 1, sizeof(AppCache), file);

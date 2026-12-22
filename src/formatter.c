@@ -15,7 +15,7 @@ char* timestamp(void) {
 	return strdup(ts);
 }
 
-char* error(char ctx[]) {
+char* error(const char ctx[]) {
 	char* ts = timestamp();
 	char s[256 + 128] = {0};
 	snprintf(s, sizeof(s), "%s " ERROR_TAG "ERROR: %s, use " FLAG_HELP " flag for help\r\n", ts, ctx);
@@ -23,7 +23,7 @@ char* error(char ctx[]) {
 	return strdup(s);
 }
 
-char* logInfo(char ctx[]) {
+char* logInfo(const char ctx[]) {
 	char* ts = timestamp();
 	char s[256 + 128] = {0};
 	snprintf(s, sizeof(s), "%s " INFO_TAG "%s\r\n", ts, ctx);
@@ -31,7 +31,7 @@ char* logInfo(char ctx[]) {
 	return strdup(s);
 }
 
-char* logWarning(char ctx[]) {
+char* logWarning(const char ctx[]) {
 	char* ts = timestamp();
 	char s[256 + 128] = {0};
 	snprintf(s, sizeof(s), "%s " WARNING_TAG "%s\r\n", ts, ctx);
@@ -39,7 +39,7 @@ char* logWarning(char ctx[]) {
 	return strdup(s);
 }
 
-char* runtimeError(char ctx[]) {
+char* runtimeError(const char ctx[]) {
 	char* ts = timestamp();
 	char s[256 + 128] = {0};
 	snprintf(s, sizeof(s), "%s " ERROR_TAG "RUNTIME ERROR: %s\r\n", ts, ctx);
@@ -47,7 +47,7 @@ char* runtimeError(char ctx[]) {
 	return strdup(s);
 }
 
-char* configSuccessful(char ctx[]) {
+char* configSuccessful(const char ctx[]) {
 	char* ts = timestamp();
 	char s[256 + 128] = {0};
 	snprintf(s, sizeof(s), "%s " INFO_TAG "config loaded %s\r\n", ts, ctx);

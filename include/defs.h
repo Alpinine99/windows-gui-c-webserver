@@ -3,7 +3,7 @@
 #define NAME "winwebs"
 
 #define CACHEFILE 		NAME".cache"
-#define CONFIGFILE 		NAME"main.conf"
+#define CONFIGFILE 		NAME".conf"
 
 #define inititial_pos_x 10
 #define inititial_pos_y 10
@@ -25,7 +25,7 @@
 #define DEFAULT_SERVER_NAME "local-file-server"
 #define DEFAULT_SERVE_PATH ".\\site"
 #define DEFAULT_MAX_UPLOAD_SIZE "10M"		// 10M, 10G, 10K
-#define DEFAULT_UPLOAD_ROUTES "/uploads,/media/uploads" // comma separated relative to DEFAULT_SERVE_PATH
+#define DEFAULT_UPLOAD_ROUTES "/uploads,/media" // comma separated relative to DEFAULT_SERVE_PATH
 #define DEFAULT_MAX_THREADS 4
 
 #define MAX_SERVER_NAME_LEN 30

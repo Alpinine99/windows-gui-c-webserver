@@ -19,5 +19,4 @@ typedef struct {
 } file_validator_t;
 
 unsigned __stdcall worker(void* a);
-req_header_t* parseHeader(char* reqBuf);
-char* logRequest(worker_params_t* info, char buf[]);
+char* logRequest(const worker_params_t* info, const char buf[]);

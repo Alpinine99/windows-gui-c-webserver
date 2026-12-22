@@ -4,8 +4,8 @@
 char* timestamp(void);
 char* helpPage(void);
 
-char* runtimeError(char ctx[]);
-char* logInfo(char ctx[]);
-char* logWarning(char ctx[]);
-char* error(char ctx[]);
-char* configSuccessful(char ctx[]);
+char* runtimeError(const char ctx[]);
+char* logInfo(const char ctx[]);
+char* logWarning(const char ctx[]);
+char* error(const char ctx[]);
+char* configSuccessful(const char ctx[]);

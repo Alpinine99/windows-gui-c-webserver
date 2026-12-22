@@ -21,6 +21,6 @@ typedef struct {
 // cache-config.c
 int loadConfig(config_t* config);
 int generateConfig(config_t* config);
-void storeCache(AppCache *cache);
+void storeCache(const AppCache *cache);
 void loadCache(AppCache *cache);
 int parseU64(const char *str, uint64_t *out);

@@ -18,7 +18,7 @@
 
 static int hex2int(char c);
 
-char* resolveSafePath(char* path, config_t* config) {
+char* resolveSafePath(const char* path, const config_t* config) {
 	char root[MAX_PATH] = {0};
 	char combined[MAX_PATH] = {0};
 	char target[MAX_PATH] = {0};
@@ -52,7 +52,7 @@ char* resolveSafePath(char* path, config_t* config) {
 	return strdup(target);
 }
 
-char *getMime(char *path) {
+char *getMime(const char *path) {
 	char *ext = strrchr(path, '.');
 
 	if (ext == NULL ||
@@ -100,7 +100,7 @@ char *getMime(char *path) {
 	return mime;
 }
 
-char* decodeUri(char* uri) {
+char* decodeUri(const char* uri) {
 	if (!uri) return NULL;
 	char* decoded = (char*) malloc(strlen(uri));
 	size_t pos = 0;
@@ -139,6 +139,7 @@ char* interpretCode(http_resp_code_t code) {
 	char* e;
 	switch(code) {
 		case OK: 								e = "Ok"; break;
+		case CREATED: 					e = "Created"; break;
 		case NO_CONTENT:				e = "No Content"; break;
 		case PARTIAL: 					e = "Partial Content"; break;
 
@@ -148,6 +149,7 @@ char* interpretCode(http_resp_code_t code) {
 		case FORBIDDEN: 				e = "Unauthorized"; break;
 		case NOT_FOUND: 				e = "File Not Found"; break;
 		case METHOD_NOT_ALLOWED:e = "Method Not Allowed"; break;
+		case CONFLICT:          e = "Conflict"; break;
 		case OUT_OF_RANGE:			e = "Range Not Satisfiable"; break;
 
 		case NOT_IMPLEMENTED: 	e = "Not Implemented"; break;
@@ -157,7 +159,7 @@ char* interpretCode(http_resp_code_t code) {
 	return strdup(e);
 }
 
-char* formatHeader(req_header_t* header) {
+char* formatHeader(const req_header_t* header) {
 	char* buf = (char*) malloc(1024 + 512);
 	snprintf(buf, 1024 + 511, 
 		"---------- header ----------\r\n"
@@ -173,12 +175,14 @@ char* formatHeader(req_header_t* header) {
 		"[ORIGIN] %s\r\n"
 		"[ACCESS-CONTROL-REQUEST-METHOD] %s\r\n"
 		"[ACCESS-CONTROL-REQUEST-HEADERS] %s\r\n"
+		"[CONTENT-LENGTH] %s\r\n"
 		"[USER-AGENT] %s\r\n"
 		"[OPTIONS] %s\r\n"
 		"----------------------------\r\n",
 		header->method, header->path, header->version, header->host, header->accept,
 		header->referer, header->range, header->ifNoneMatch, header->ifModifiedSince,
-		header->origin, header->ACRMethod, header->ACRHeaders, header->userAgent, header->options
+    header->origin, header->ACRMethod, header->ACRHeaders, header->contentLength,
+    header->userAgent, header->options
 	);
 	return buf;
 }
@@ -193,9 +197,10 @@ char* cleanSpace(char* s) {
 	return s;
 }
 
-req_header_t* parseHeader(char* reqBuf) {
+req_header_t* parseHeader(const char* _reqBuf) {
+  char *reqBuf = _reqBuf ? strdup(_reqBuf) : NULL;
+	if (!reqBuf) return NULL;
 	req_header_t* header = (req_header_t*) malloc(sizeof(req_header_t));
-	if (!header) return NULL;
 	header->method					= NULL;
 	header->path						= NULL;
 	header->version					= NULL;
@@ -212,6 +217,7 @@ req_header_t* parseHeader(char* reqBuf) {
 	header->origin					= NULL;
 	header->ACRMethod				= NULL;
 	header->ACRHeaders			= NULL;
+	header->contentLength		= NULL;
 
 	header->options					= NULL;
 	
@@ -262,6 +268,10 @@ req_header_t* parseHeader(char* reqBuf) {
 			tok += strlen(key_access_control_request_headers);
 			cln = cleanSpace(tok);
 			header->ACRHeaders = cln ? strdup(cln) : NULL;
+		} else if (strncasecmp(tok, key_content_length, strlen(key_content_length)) == 0) {
+			tok += strlen(key_content_length);
+			cln = cleanSpace(tok);
+			header->contentLength = cln ? strdup(cln) : NULL;
 		} else {
 			// passing the rest to options
 			int offset, size = strlen(tok) + 3;
@@ -285,11 +295,12 @@ req_header_t* parseHeader(char* reqBuf) {
 	header->path = strdup(strtok_s(NULL, " ", &ctx));
 	header->version = strdup(strtok_s(NULL, " ", &ctx));
 	free(method_path_version);
+  free(reqBuf);
 
 	return header;
 }
 
-char* resp_header(http_resp_code_t code, const char* mime, char* data, size_t dlen, config_t* config, char options[]) {
+char* resp_header(http_resp_code_t code, const char* mime, const char* data, size_t dlen, const config_t* config, const char options[]) {
 	static _locale_t c_loc = NULL;
 	if (!c_loc) c_loc = _create_locale(LC_TIME, "C");
 

@@ -12,12 +12,14 @@
 #define key_origin "Origin:"
 #define key_access_control_request_method	"Access-Control-Request-Method:"
 #define key_access_control_request_headers "Access-Control-Request-Headers:"
+#define key_content_length "Content-Length:"
 
 
 typedef enum {
 	CLIENT_ERROR					= -1,
 
 	OK 										= 200,
+	CREATED 							= 201,
 	NO_CONTENT						= 204,
 	PARTIAL								= 206,
 
@@ -27,6 +29,7 @@ typedef enum {
 	FORBIDDEN 						= 401,
 	NOT_FOUND 						= 404,
 	METHOD_NOT_ALLOWED 		= 405,
+	CONFLICT           		= 409,
 	OUT_OF_RANGE					= 416,
 
 	SERVER_ERROR 					= 500,
@@ -51,19 +54,22 @@ typedef struct {
 	char* ACRMethod;
 	char* ACRHeaders;
 
+  char* contentLength;
+
 	char* options;
+
+  char* partialData;
 } req_header_t;
 
 
 char* cleanSpace(char* s);
-char* formatHeader(req_header_t* header);
+char* formatHeader(const req_header_t* header);
 
-char* decodeUri(char* uri);
-char* resolveSafePath(char* path, config_t* config);
+char* decodeUri(const char* uri);
+char* resolveSafePath(const char* path, const config_t* config);
 
 char* interpretCode(http_resp_code_t code);
-char* getMime(char* path);
+char* getMime(const char* path);
 
-char* resp_header(http_resp_code_t code, const char* mime, char* data, size_t dlen, config_t* config, char options[]);
-req_header_t* parseHeader(char* reqBuf);
-
+char* resp_header(http_resp_code_t code, const char* mime, const char* data, size_t dlen, const config_t* config, const char options[]);
+req_header_t* parseHeader(const char* reqBuf);
