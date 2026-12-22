@@ -15,6 +15,8 @@
 
 
 typedef enum {
+	CLIENT_ERROR					= -1,
+
 	OK 										= 200,
 	NO_CONTENT						= 204,
 	PARTIAL								= 206,

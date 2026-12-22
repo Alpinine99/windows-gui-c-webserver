@@ -45,7 +45,6 @@ int startApp(HWND hwnd, void *arg) {
 	// interpret arguments
 	const char* sep = " ";
 	char* tok = strtok(arguments, sep);
-	int i=0;
 	while (tok) {
 		char status[256] = {0};
 		if (strncmp(tok, FLAG_HELP, strlen(FLAG_HELP)) == 0) {
@@ -60,7 +59,7 @@ int startApp(HWND hwnd, void *arg) {
 				return 1;
 			}
 			config->port = atoi(port);
-			if (config->port <= 0 || config->port > 65535) {
+			if (config->port <= 0 || config->port >= 65535) {
 				snprintf(status, 256, FLAG_PORT ":- invalid port: '%d', port must be an integer in the range 1-65535", config->port);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
@@ -153,7 +152,7 @@ int startApp(HWND hwnd, void *arg) {
 	} else {
 		// thread creation failed
 		char status[128] = {0};
-		snprintf(status, sizeof(status), "failed to start app thread, code=%d", hThread);
+		snprintf(status, sizeof(status), "failed to start app thread, code=%d", (int) hThread);
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 		free(config);
 		return 1;
@@ -169,8 +168,13 @@ unsigned __stdcall App(void *arg) {
 		"  .port=%d,\r\n"
 		"  .address=%s,\r\n"
 		"  .path=%s,\r\n"
-		"  .name=%s\r\n"
-		"}\r\n", config->port, config->address, config->path, config->serverName
+		"  .name=%s,\r\n"
+		"  .maxThreads=%ld,\r\n"
+		"  .uploadRoutes=%s,\r\n"
+		"  .maxUploadSize=%zu\r\n"
+		"}\r\n", config->port, config->address, config->path,
+		config->serverName, config->maxThreads, config->uploadRoutes,
+		config->maxUploadSize
 	);
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)s);
 
@@ -221,7 +225,7 @@ unsigned __stdcall App(void *arg) {
 	socklen_t len = sizeof(caddr);
 	while (!stopProcess) {
 		LONG count = InterlockedCompareExchange(&threadCount, 0, 0);
-		if (count > MAX_THREADS) {
+		if (count > config->maxThreads) {
 			snprintf(logBuf, sizeof(logBuf)-1, "Thread poll limit reached");
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
 			Sleep(5);

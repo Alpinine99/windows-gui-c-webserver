@@ -62,7 +62,7 @@ char *getMime(char *path) {
 	else ++ext;
 
 	// Ignore a dot at the start of the filename (for example, ".env").
-	if (ext != "" && ext == path + strlen(path) - strlen(ext) && ext > path &&
+	if (strlen(ext) > 0 && ext == path + strlen(path) - strlen(ext) && ext > path &&
 			ext[-1] == '.' && (ext - 1 == path || ext[-2] == '/' || ext[-2] == '\\')) ext = "";
 
 	char *mime = NULL;
@@ -319,11 +319,11 @@ char* resp_header(http_resp_code_t code, const char* mime, char* data, size_t dl
 			"HTTP/1.1 %d %s\r\n"
 			"Date: %s\r\n"
 			"Content-Type: %s; charset=utf-8\r\n"
-			"Content-Length: %d\r\n"
+			"Content-Length: %lld\r\n"
 			"Server: %s\r\n"
 			"%s"
 			"Cache-Control: no-cache\r\n\r\n"
-			"%s\0",
+			"%s",
 			code, codestr, date, mime, dlen,
 			config->serverName, options, data ? data : ""
 		);

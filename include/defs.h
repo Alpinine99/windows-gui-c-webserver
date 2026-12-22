@@ -19,18 +19,26 @@
 #define WM_START_APP 					(WM_APP + 2)
 #define WM_APP_RUNTIME_ERROR	(WM_APP + 3)
 
+// default configs
 #define DEFAULT_PORT 6200
 #define DEFAULT_BIND_ADDRESS "127.0.0.1"
 #define DEFAULT_SERVER_NAME "local-file-server"
 #define DEFAULT_SERVE_PATH ".\\site"
+#define DEFAULT_MAX_UPLOAD_SIZE "10M"		// 10M, 10G, 10K
+#define DEFAULT_UPLOAD_ROUTES "/uploads,/media/uploads" // comma separated relative to DEFAULT_SERVE_PATH
+#define DEFAULT_MAX_THREADS 4
+
 #define MAX_SERVER_NAME_LEN 30
-#define MAX_THREADS 4
+#define MAX_THREAD_COUNT 		1000
 
 // config keys
-#define KEY_PORT					"PORT="
-#define KEY_BIND_ADDRESS	"BIND="
-#define KEY_SERVER_NAME		"NAME="
-#define KEY_PATH					"PATH="
+#define KEY_PORT								"PORT="
+#define KEY_BIND_ADDRESS				"BIND="
+#define KEY_SERVER_NAME					"NAME="
+#define KEY_PATH								"PATH="
+#define KEY_MAX_UPLOAD_SIZE			"MAX_UPLOAD_SIZE="
+#define KEY_UPLOAD_ROUTES 			"UPLOAD_ROUTES="
+#define KEY_MAX_THREADS					"MAX_THREADS="
 
 // tags
 #define INFO_TAG		"INFO  "

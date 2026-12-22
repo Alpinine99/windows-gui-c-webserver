@@ -4,8 +4,6 @@
 #include <sys/stat.h>
 #include <ws2tcpip.h>
 
-#include <ctype.h>
-#include <errno.h>
 #include <stdint.h>
 
 #include <locale.h>
@@ -29,7 +27,6 @@ static char* supportedMethod[] = {
 };
 
 int serveFile(worker_params_t* info, req_header_t* header, config_t* config);
-static int parseU64(const char *str, uint64_t *out);
 int gmt2time64(const char *str, __time64_t *tout);
 file_validator_t genValidator(struct _stat64 st);
 
@@ -67,7 +64,7 @@ unsigned __stdcall worker(void* a) {
 
 			char options[128] = {0};
 			snprintf(options, sizeof(options)-1, "Allow: ");
-			for (int i=0; i<(sizeof(supportedMethod)/sizeof(supportedMethod[0])); i++)
+			for (size_t i=0; i<(sizeof(supportedMethod)/sizeof(supportedMethod[0])); i++)
 				snprintf(options+strlen(options), sizeof(options)-strlen(options)-1, "%s%s", (i!=0) ? ", " : "", supportedMethod[i]);
 
 			snprintf(options+strlen(options), sizeof(options)-strlen(options)-1, "\r\nContent-Length: 0\r\n");
@@ -99,11 +96,11 @@ cleanup:
 
 int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 	struct _stat64 st;
-	char *fullpath = NULL, *ext = NULL, *mime = NULL, *resp = NULL;
+	char *fullpath = NULL, *mime = NULL, *resp = NULL;
 	char options[1024] = {0}, logBuf[256] = {0}; FILE *file = NULL;
 	http_resp_code_t code = OK; file_validator_t validator;
 	size_t bufSize = sizeof(logBuf) - 1;
-	uint64_t start, end;
+	uint64_t fsize, start, end;
 
 	// decode url
 	char* path = decodeUri(header->path);
@@ -163,6 +160,7 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 
 	// get mime type
 	mime = getMime(fullpath);
+	fsize = (uint64_t) st.st_size;
 
 	// handle not modified
 	validator = genValidator(st);
@@ -207,7 +205,7 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 		validator.etag, validator.last_mod
 	);
 	
-	start = 0; end = st.st_size;
+	start = 0; end = fsize;
 	// handle partial download
 	if (header->range) {
 		code = PARTIAL;
@@ -223,17 +221,17 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 		if (!start_s) {
 			// handle partial from the end -100
 			uint64_t range;
-			end = st.st_size - 1;
-			if (parseU64(stop_s, &range) != 0 || st.st_size == 0 || range == 0) code = OUT_OF_RANGE;
-			else start = (range >= st.st_size) ? 0 : st.st_size - range;
+			end = fsize - 1;
+			if (parseU64(stop_s, &range) != 0 || fsize == 0 || range == 0) code = OUT_OF_RANGE;
+			else start = (range >= fsize) ? 0 : fsize - range;
 		} else if (!stop_s) {
 			// handle partial from the start 100-
-			end = st.st_size - 1;
-			if (parseU64(start_s, &start) != 0 || start >= st.st_size) code = OUT_OF_RANGE;
+			end = fsize - 1;
+			if (parseU64(start_s, &start) != 0 || start >= fsize) code = OUT_OF_RANGE;
 		} else {
 			// handle valid ranges 10-20
-			if (end >= st.st_size) end = st.st_size - 1;
-			if (parseU64(start_s, &start) != 0 || parseU64(stop_s, &end) != 0 || start >= st.st_size || start > end) code = OUT_OF_RANGE;
+			if (end >= fsize) end = fsize - 1;
+			if (parseU64(start_s, &start) != 0 || parseU64(stop_s, &end) != 0 || start >= fsize || start > end) code = OUT_OF_RANGE;
 		}
 
 		if (code != PARTIAL) {
@@ -245,7 +243,7 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 
 		// generate header options
 		snprintf(options + strlen(options), sizeof(options) - strlen(options),
-			"Content-Range: bytes %zu-%zu/%zu\r\n", start, end, st.st_size
+			"Content-Range: bytes %zu-%zu/%zu\r\n", start, end, fsize
 		);
 	}
 
@@ -289,7 +287,7 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 				fread(chunk, 1, r, file);
 				int snt = send(info->sock, chunk, r, 0);
 				if (snt < 0) {
-					code = -1;
+					code = CLIENT_ERROR;
 					snprintf(logBuf, bufSize, "socket error: %d", WSAGetLastError());
 					break;
 				}
@@ -298,7 +296,7 @@ int serveFile(worker_params_t* info, req_header_t* header, config_t* config) {
 			if (chunk) free(chunk);
 		}
 		fclose(file);
-		if (code == -1 || code == SERVER_ERROR) goto exit_error;
+		if (code == CLIENT_ERROR || code == SERVER_ERROR) goto exit_error;
 	}
 
 exit_clean:
@@ -310,10 +308,10 @@ exit_clean:
 exit_error:
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
 
-	if (code != -1) {
-		char *e = (strcasecmp(header->method, "HEAD") == 0) ? "\0" : interpretCode(code);
-		if (code == OUT_OF_RANGE) snprintf(options, sizeof(options), "Content-Range: bytes */%zu\r\n", st.st_size);
-		else snprintf(options, sizeof(options), "\0");
+	if (code != CLIENT_ERROR) {
+		char *e = (strcasecmp(header->method, "HEAD") == 0) ? "" : interpretCode(code);
+		if (code == OUT_OF_RANGE) snprintf(options, sizeof(options), "Content-Range: bytes */%zu\r\n", fsize);
+		else options[0] = '\0';
 		resp = resp_header(code, MIME_plain, e, strlen(e), config, options);
 		send(info->sock, resp, strlen(resp), 0);	
 	}
@@ -381,19 +379,9 @@ int gmt2time64(const char *str, __time64_t *tout) {
 	return 0;
 }
 
-static int parseU64(const char *str, uint64_t *out) {
-	if (!str || !isdigit((unsigned char)str[0])) return 1;
-	errno = 0;
-	char *endptr = NULL;
-	unsigned long long val = strtoull(str, &endptr, 10);
-	if (errno == ERANGE || *endptr != '\0') return 1;
-	*out = (uint64_t) val;
-	return 0;
-}
-
 char* logRequest(worker_params_t* info, char buf[]) {
 	size_t len = strlen(buf) + 31;
 	char log[len + 1];
-	snprintf(log, len, "(poll:%d) %d#%s %s", *info->threadCount, info->id, info->ip, buf);
+	snprintf(log, len, "(poll:%ld) %d#%s %s", *info->threadCount, info->id, info->ip, buf);
 	return logInfo(log);
 }

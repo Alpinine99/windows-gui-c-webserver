@@ -1,12 +1,14 @@
 CC := x86_64-w64-mingw32-gcc
 
-CC_FLAGS := -Iinclude -DNDEBUG=1
+CC_FLAGS := -Wall -Wextra -Wno-unused-parameter -Iinclude -DNDEBUG=1
 LD_FLAGS := -mwindows -lws2_32
 
 SOURCES := $(wildcard src/*.c)
 OBJECTS := $(SOURCES:src/%.c=build/%.o)
 
 all: build/main
+
+rebuild: clean all
 
 build/main: $(OBJECTS)
 	$(CC) -o $@ $^ $(LD_FLAGS)
