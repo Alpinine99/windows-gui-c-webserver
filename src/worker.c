@@ -29,7 +29,7 @@ static char* supportedMethod[] = {
 int server(const worker_params_t* info, const req_header_t* header, const config_t* config);
 int putAllowed(const config_t* config, const char* target);
 int gmt2time64(const char *str, __time64_t *tout);
-file_validator_t genValidator(struct _stat64 st);
+file_validator_t genValidator(struct __stat64 st);
 
 unsigned __stdcall worker(void* a) {
 	worker_params_t* param = (worker_params_t*) a;
@@ -95,7 +95,7 @@ cleanup:
 }
 
 int server(const worker_params_t* info, const req_header_t* header, const config_t* config) {
-	struct _stat64 st;
+	struct __stat64 st;
 	char *fullpath = NULL, *mime = NULL, *resp = NULL;
 	char options[1024] = {'\0'}, logBuf[256] = {0}; FILE *file = NULL;
 	http_resp_code_t code = OK; file_validator_t validator;
@@ -105,7 +105,7 @@ int server(const worker_params_t* info, const req_header_t* header, const config
   char allowedMethods[64] = {0};
   for (size_t i=0; i<(sizeof(supportedMethod)/sizeof(supportedMethod[0])); i++) {
     size_t len = strlen(allowedMethods);
-    snprintf(allowedMethods+len, sizeof(allowedMethods)-len-1, "%s%s", (i!=0) ? ", " : "", supportedMethod[i]);
+    snprintf(allowedMethods+len, sizeof(allowedMethods)-len-1, "%s%s", (i != 0) ? ", " : "", supportedMethod[i]);
   }
 
 	// decode url
@@ -127,9 +127,6 @@ int server(const worker_params_t* info, const req_header_t* header, const config
   // handle put
 	if (strcasecmp(header->method, "PUT") == 0) {
     char e[64] = {0};
-    char* route = strdup(path);
-    char* secondSlash = strchr(route+1, '/');
-    if (secondSlash) secondSlash[0] = '\0';
 
     // fails on /uploads/media/test.txt/
     //          /uploads/media/mail.lst/ 
@@ -144,7 +141,6 @@ int server(const worker_params_t* info, const req_header_t* header, const config
     }
 
     if (code == BAD_REQUEST) {
-      if (route) free(route);
       snprintf(options, sizeof(options)-1, "Connection: close\r\n");
       resp = resp_header(code, MIME_plain, e, strlen(e), config, options);
       send(info->sock, resp, strlen(resp), 0);	
@@ -153,6 +149,10 @@ int server(const worker_params_t* info, const req_header_t* header, const config
       PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
       goto exit_clean;
     }
+
+    char* route = strdup(path);
+    char* secondSlash = strchr(route+1, '/');
+    if (secondSlash) secondSlash[0] = '\0';
 
     // check if allowed
     if (putAllowed(config, route) != 0)  {

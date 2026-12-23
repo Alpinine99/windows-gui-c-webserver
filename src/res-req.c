@@ -102,7 +102,7 @@ char *getMime(const char *path) {
 
 char* decodeUri(const char* uri) {
 	if (!uri) return NULL;
-	char* decoded = (char*) malloc(strlen(uri));
+	char* decoded = (char*) malloc(strlen(uri) + 1);
 	size_t pos = 0;
 	for (int i=0; uri[i] != '\0'; i++) {
 		if (uri[i] == '%') {
@@ -274,19 +274,15 @@ req_header_t* parseHeader(const char* _reqBuf) {
 			header->contentLength = cln ? strdup(cln) : NULL;
 		} else {
 			// passing the rest to options
-			int offset, size = strlen(tok) + 3;
-			if (header->options) {
-				offset = strlen(header->options);
-				size_t len = offset + size;
-				char* opts = (char*) malloc(len);
-				memcpy(opts, header->options, len);
-				free(header->options);
-				header->options = opts;
-			} else {
-				offset = 0;
-				header->options = (char*) malloc(size);
-			}
-			snprintf(header->options + offset, size, "%s\r\n", tok);
+      size_t tok_len = strlen(tok);
+      size_t size = tok_len + 3; // \r\n + \0
+      size_t offset = header->options ? strlen(header->options) : 0;
+
+      char *opts = (char*) realloc(header->options, offset + size);
+      if (opts) {
+        header->options = opts;
+        snprintf(header->options + offset, size, "%s\r\n", tok);
+      }
 		}
 		tok = strtok_s(NULL, del, &ctx);
 	}

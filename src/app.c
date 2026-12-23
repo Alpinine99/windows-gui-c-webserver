@@ -37,16 +37,17 @@ int startApp(HWND hwnd, void *arg) {
 #if NDEBUG != 1
 	char *text = (char*) malloc(256);
 	char *ts = timestamp();
-	snprintf(text, 256, "%s " DEBUG_TAG "arguments=%s\r\n", ts, arguments);
+	snprintf(text, 255, "%s " DEBUG_TAG "arguments=%s\r\n", ts, arguments);
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)text);
 	free(ts);
 #endif
 
 	// interpret arguments
+  char status[256] = {0};
+  size_t bufSize = sizeof(status)-1;
 	const char* sep = " ";
 	char* tok = strtok(arguments, sep);
 	while (tok) {
-		char status[256] = {0};
 		if (strncmp(tok, FLAG_HELP, strlen(FLAG_HELP)) == 0) {
 			// help command
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)helpPage());
@@ -60,11 +61,11 @@ int startApp(HWND hwnd, void *arg) {
 			}
 			config->port = atoi(port);
 			if (config->port <= 0 || config->port >= 65535) {
-				snprintf(status, 256, FLAG_PORT ":- invalid port: '%d', port must be an integer in the range 1-65535", config->port);
+				snprintf(status, bufSize, FLAG_PORT ":- invalid port: '%d', port must be an integer in the range 1-65535", config->port);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
 			}
-			snprintf(status, 256, "PORT=%d", config->port);
+			snprintf(status, bufSize, "PORT=%d", config->port);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else if (strncmp(tok, FLAG_BIND, strlen(FLAG_BIND)) == 0) {
 			// bind address
@@ -83,11 +84,11 @@ int startApp(HWND hwnd, void *arg) {
 			} else if (strncmp(addr, "0.0.0.0", strlen("0.0.0.0")) == 0) { 
 				config->address = "0.0.0.0";
 			} else {
-				snprintf(status, 256, FLAG_BIND ":- invalid bind address: '%s', valid addresses (localhost,127.0.0.1,0.0.0.0)", addr);
+				snprintf(status, bufSize, FLAG_BIND ":- invalid bind address: '%s', valid addresses (localhost,127.0.0.1,0.0.0.0)", addr);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
 			}
-			snprintf(status, 256, "ADDRESS=%s", config->address);
+			snprintf(status, bufSize, "ADDRESS=%s", config->address);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else if (strncmp(tok, FLAG_PATH, strlen(FLAG_PATH)) == 0) {
 			// handle path
@@ -105,12 +106,12 @@ int startApp(HWND hwnd, void *arg) {
 
 			struct _stat64 st;
 			if (_stat64(path, &st) != 0 || !(st.st_mode & _S_IFDIR)) {
-				snprintf(status, 256, FLAG_PATH ":- invalid directory specified: '%s', use . for current directory", path);
+				snprintf(status, bufSize, FLAG_PATH ":- invalid directory specified: '%s', use . for current directory", path);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
 			}
 			config->path = strdup(path);
-			snprintf(status, 256, "PATH=%s", path);
+			snprintf(status, bufSize, "PATH=%s", path);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else if (strncmp(tok, FLAG_NAME, strlen(FLAG_NAME)) == 0) {
 			// handle server name
@@ -129,14 +130,14 @@ int startApp(HWND hwnd, void *arg) {
 			}
 
 			if (strlen(config->serverName) > MAX_SERVER_NAME_LEN) {
-				snprintf(status, 256, FLAG_NAME ":- invalid server name: %s, server name maximum length is: %d", config->serverName, MAX_SERVER_NAME_LEN);
+				snprintf(status, bufSize, FLAG_NAME ":- invalid server name: %s, server name maximum length is: %d", config->serverName, MAX_SERVER_NAME_LEN);
 				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 				return 1;
 			}
-			snprintf(status, 256, "SERVER_NAME=%s", config->serverName);
+			snprintf(status, bufSize, "SERVER_NAME=%s", config->serverName);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else {
-			snprintf(status, 256, "%s:- unknown flag", tok);
+			snprintf(status, bufSize, "%s:- unknown flag", tok);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 			return 1;
 		}
@@ -151,8 +152,7 @@ int startApp(HWND hwnd, void *arg) {
 		CloseHandle((HANDLE) hThread);
 	} else {
 		// thread creation failed
-		char status[128] = {0};
-		snprintf(status, sizeof(status), "failed to start app thread, code=%d", (int) hThread);
+		snprintf(status, bufSize, "failed to start app thread, code=%d", (int) hThread);
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
 		free(config);
 		return 1;
@@ -163,7 +163,7 @@ int startApp(HWND hwnd, void *arg) {
 unsigned __stdcall App(void *arg) {
 	config_t *config = (config_t*) arg;
 	char* s = (char*) malloc(512);
-	snprintf(s, 512, 
+	snprintf(s, 511, 
 		"config = {\r\n"
 		"  .port=%d,\r\n"
 		"  .address=%s,\r\n"
@@ -301,4 +301,3 @@ cleanup_error:
 void stopApp(void) {
 	stopProcess = true;
 }
-

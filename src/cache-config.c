@@ -29,7 +29,7 @@ int loadConfig(config_t* config) {
 #if NDEBUG != 1
 		char *ts = timestamp();
 		char *s = (char*) malloc(1024 + 256);
-		snprintf(s, 1024 + 128, "%s " DEBUG_TAG CONFIGFILE "[%d]:- config line: '%s'\r\n", ts, lineNo, line);
+		snprintf(s, 1024 + 255, "%s " DEBUG_TAG CONFIGFILE "[%d]:- config line: '%s'\r\n", ts, lineNo, line);
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)s);
 		free(ts);
 #endif

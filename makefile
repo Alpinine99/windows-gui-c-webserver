@@ -10,6 +10,9 @@ all: build/main
 
 rebuild: clean all
 
+debug: CC_FLAGS += -g -O0
+debug: clean all
+
 build/main: $(OBJECTS)
 	$(CC) -o $@ $^ $(LD_FLAGS)
 
@@ -25,4 +28,4 @@ run: all
 clean:
 	$(RM) -r build
 
-.PHONY: all run clean
+.PHONY: all run rebuild debug clean

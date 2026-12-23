@@ -183,4 +183,3 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 	}
 	return DefWindowProcW(hwnd, msg, wp, lp);	
 }
-
