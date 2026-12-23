@@ -52,7 +52,7 @@ char* resolveSafePath(const char* path, const config_t* config) {
 	return strdup(target);
 }
 
-char *getMime(const char *path) {
+const char *getMime(const char *path) {
 	char *ext = strrchr(path, '.');
 
 	if (ext == NULL ||
@@ -65,39 +65,36 @@ char *getMime(const char *path) {
 	if (strlen(ext) > 0 && ext == path + strlen(path) - strlen(ext) && ext > path &&
 			ext[-1] == '.' && (ext - 1 == path || ext[-2] == '/' || ext[-2] == '\\')) ext = "";
 
-	char *mime = NULL;
-
-	if (strcmp(ext, "txt") == 0) mime = strdup(MIME_plain);
-	else if (strcmp(ext, "html") == 0 || strcmp(ext, "htm") == 0) mime = strdup(MIME_html);
-	else if (strcmp(ext, "css") == 0) mime = strdup(MIME_css);
-	else if (strcmp(ext, "js") == 0) mime = strdup(MIME_js);
-	else if (strcmp(ext, "json") == 0) mime = strdup(MIME_json);
-	else if (strcmp(ext, "xml") == 0) mime = strdup(MIME_xml);
-	else if (strcmp(ext, "pdf") == 0) mime = strdup(MIME_pdf);
-	else if (strcmp(ext, "zip") == 0) mime = strdup(MIME_zip);
-	else if (strcmp(ext, "gz") == 0) mime = strdup(MIME_gzip);
-	else if (strcmp(ext, "bin") == 0) mime = strdup(MIME_octet);
-	else if (strcmp(ext, "form") == 0) mime = strdup(MIME_form);
-	else if (strcmp(ext, "multipart") == 0) mime = strdup(MIME_multipart);
-	else if (strcmp(ext, "png") == 0) mime = strdup(MIME_png);
-	else if (strcmp(ext, "jpg") == 0 || strcmp(ext, "jpeg") == 0) mime = strdup(MIME_jpeg);
-	else if (strcmp(ext, "gif") == 0) mime = strdup(MIME_gif);
-	else if (strcmp(ext, "svg") == 0) mime = strdup(MIME_svg);
-	else if (strcmp(ext, "webp") == 0) mime = strdup(MIME_webp);
-	else if (strcmp(ext, "ico") == 0) mime = strdup(MIME_ico);
-	else if (strcmp(ext, "mp3") == 0) mime = strdup(MIME_mp3);
-	else if (strcmp(ext, "wav") == 0) mime = strdup(MIME_wav);
-	else if (strcmp(ext, "mp4") == 0) mime = strdup(MIME_mp4);
-	else if (strcmp(ext, "webm") == 0) mime = strdup(MIME_webm);
-	else if (strcmp(ext, "csv") == 0) mime = strdup(MIME_csv);
-	else if (strcmp(ext, "md") == 0 || strcmp(ext, "markdown") == 0) mime = strdup(MIME_markdown);
-	else if (strcmp(ext, "rtf") == 0) mime = strdup(MIME_rtf);
-	else if (strcmp(ext, "doc") == 0) mime = strdup(MIME_doc);
-	else if (strcmp(ext, "docx") == 0) mime = strdup(MIME_docx);
-	else if (strcmp(ext, "xls") == 0) mime = strdup(MIME_xls);
-	else if (strcmp(ext, "xlsx") == 0) mime = strdup(MIME_xlsx);
-	else mime = strdup(MIME_octet);
-	return mime;
+	if (strcmp(ext, "txt") == 0) return MIME_plain;
+	else if (strcmp(ext, "html") == 0 || strcmp(ext, "htm") == 0) return MIME_html;
+	else if (strcmp(ext, "css") == 0) return MIME_css;
+	else if (strcmp(ext, "js") == 0) return MIME_js;
+	else if (strcmp(ext, "json") == 0) return MIME_json;
+	else if (strcmp(ext, "xml") == 0) return MIME_xml;
+	else if (strcmp(ext, "pdf") == 0) return MIME_pdf;
+	else if (strcmp(ext, "zip") == 0) return MIME_zip;
+	else if (strcmp(ext, "gz") == 0) return MIME_gzip;
+	else if (strcmp(ext, "bin") == 0) return MIME_octet;
+	else if (strcmp(ext, "form") == 0) return MIME_form;
+	else if (strcmp(ext, "multipart") == 0) return MIME_multipart;
+	else if (strcmp(ext, "png") == 0) return MIME_png;
+	else if (strcmp(ext, "jpg") == 0 || strcmp(ext, "jpeg") == 0) return MIME_jpeg;
+	else if (strcmp(ext, "gif") == 0) return MIME_gif;
+	else if (strcmp(ext, "svg") == 0) return MIME_svg;
+	else if (strcmp(ext, "webp") == 0) return MIME_webp;
+	else if (strcmp(ext, "ico") == 0) return MIME_ico;
+	else if (strcmp(ext, "mp3") == 0) return MIME_mp3;
+	else if (strcmp(ext, "wav") == 0) return MIME_wav;
+	else if (strcmp(ext, "mp4") == 0) return MIME_mp4;
+	else if (strcmp(ext, "webm") == 0) return MIME_webm;
+	else if (strcmp(ext, "csv") == 0) return MIME_csv;
+	else if (strcmp(ext, "md") == 0 || strcmp(ext, "markdown") == 0) return MIME_markdown;
+	else if (strcmp(ext, "rtf") == 0) return MIME_rtf;
+	else if (strcmp(ext, "doc") == 0) return MIME_doc;
+	else if (strcmp(ext, "docx") == 0) return MIME_docx;
+	else if (strcmp(ext, "xls") == 0) return MIME_xls;
+	else if (strcmp(ext, "xlsx") == 0) return MIME_xlsx;
+	else return MIME_octet;
 }
 
 char* decodeUri(const char* uri) {
@@ -135,28 +132,29 @@ static int hex2int(char c) {
 	return -1;
 }
 
-char* interpretCode(http_resp_code_t code) {
-	char* e;
+const char* interpretCode(http_resp_code_t code) {
 	switch(code) {
-		case OK: 								e = "Ok"; break;
-		case CREATED: 					e = "Created"; break;
-		case NO_CONTENT:				e = "No Content"; break;
-		case PARTIAL: 					e = "Partial Content"; break;
+		case OK: 								  return "Ok";
+		case CREATED: 					  return "Created";
+		case NO_CONTENT:				  return "No Content";
+		case PARTIAL: 					  return "Partial Content";
 
-		case NOT_MODIFIED:			e = "Not Modified"; break;
+		case NOT_MODIFIED:		  	return "Not Modified";
 
-		case BAD_REQUEST: 			e = "Bad Request"; break;
-		case FORBIDDEN: 				e = "Unauthorized"; break;
-		case NOT_FOUND: 				e = "File Not Found"; break;
-		case METHOD_NOT_ALLOWED:e = "Method Not Allowed"; break;
-		case CONFLICT:          e = "Conflict"; break;
-		case OUT_OF_RANGE:			e = "Range Not Satisfiable"; break;
+		case BAD_REQUEST: 		  	return "Bad Request";
+		case FORBIDDEN: 			  	return "Unauthorized";
+		case NOT_FOUND: 				  return "File Not Found";
+		case METHOD_NOT_ALLOWED:  return "Method Not Allowed";
+		case CONFLICT:            return "Conflict";
+		case PRECONDITION_FAILED: return "Precondition Failed";
+		case LENGTH_REQUIRED:     return "Length Required";
+		case CONTENT_TOO_LARGE:   return "Content Too Large";
+		case OUT_OF_RANGE:			  return "Range Not Satisfiable";
 
-		case NOT_IMPLEMENTED: 	e = "Not Implemented"; break;
+		case NOT_IMPLEMENTED: 	  return "Not Implemented";
 		case SERVER_ERROR: 
-		default: e = "Internal server error";
+		default:                  return "Internal server error";
 	};
-	return strdup(e);
 }
 
 char* formatHeader(const req_header_t* header) {
@@ -176,13 +174,14 @@ char* formatHeader(const req_header_t* header) {
 		"[ACCESS-CONTROL-REQUEST-METHOD] %s\r\n"
 		"[ACCESS-CONTROL-REQUEST-HEADERS] %s\r\n"
 		"[CONTENT-LENGTH] %s\r\n"
+		"[CONTENT-TYPE] %s\r\n"
 		"[USER-AGENT] %s\r\n"
 		"[OPTIONS] %s\r\n"
 		"----------------------------\r\n",
 		header->method, header->path, header->version, header->host, header->accept,
 		header->referer, header->range, header->ifNoneMatch, header->ifModifiedSince,
     header->origin, header->ACRMethod, header->ACRHeaders, header->contentLength,
-    header->userAgent, header->options
+    header->contentType, header->userAgent, header->options
 	);
 	return buf;
 }
@@ -217,7 +216,9 @@ req_header_t* parseHeader(const char* _reqBuf) {
 	header->origin					= NULL;
 	header->ACRMethod				= NULL;
 	header->ACRHeaders			= NULL;
+
 	header->contentLength		= NULL;
+	header->contentType 		= NULL;
 
 	header->options					= NULL;
 	
@@ -272,6 +273,10 @@ req_header_t* parseHeader(const char* _reqBuf) {
 			tok += strlen(key_content_length);
 			cln = cleanSpace(tok);
 			header->contentLength = cln ? strdup(cln) : NULL;
+		} else if (strncasecmp(tok, key_content_type, strlen(key_content_type)) == 0) {
+			tok += strlen(key_content_type);
+			cln = cleanSpace(tok);
+			header->contentType = cln ? strdup(cln) : NULL;
 		} else {
 			// passing the rest to options
       size_t tok_len = strlen(tok);
@@ -301,8 +306,7 @@ char* resp_header(http_resp_code_t code, const char* mime, const char* data, siz
 	if (!c_loc) c_loc = _create_locale(LC_TIME, "C");
 
 	char* resp = (char*) malloc(1024 + dlen);
-	char* codestr = interpretCode(code);
-	if (!resp || !codestr) return NULL;
+	if (!resp) return NULL;
 
 	struct tm gmt;
 	char date[32] = {0};
@@ -313,6 +317,8 @@ char* resp_header(http_resp_code_t code, const char* mime, const char* data, siz
 		date[0] = '\0';
 	}
 	
+	const char* codestr = interpretCode(code);
+
 	if (code == NOT_MODIFIED || code == NO_CONTENT) {
 		snprintf(resp, 1024, 
 			"HTTP/1.1 %d %s\r\n"

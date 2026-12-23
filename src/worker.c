@@ -9,6 +9,9 @@
 #include <locale.h>
 #include <time.h>
 
+#include <ctype.h>
+#include <stddef.h>
+
 #include <windows.h>
 
 #include <defs.h>
@@ -28,6 +31,7 @@ static char* supportedMethod[] = {
 
 int server(const worker_params_t* info, const req_header_t* header, const config_t* config);
 int putAllowed(const config_t* config, const char* target);
+int validFilename(const char* fname);
 int gmt2time64(const char *str, __time64_t *tout);
 file_validator_t genValidator(struct __stat64 st);
 
@@ -96,7 +100,8 @@ cleanup:
 
 int server(const worker_params_t* info, const req_header_t* header, const config_t* config) {
 	struct __stat64 st;
-	char *fullpath = NULL, *mime = NULL, *resp = NULL;
+	char *fullpath = NULL, *resp = NULL;
+  const char *error = NULL, *mime = NULL;
 	char options[1024] = {'\0'}, logBuf[256] = {0}; FILE *file = NULL;
 	http_resp_code_t code = OK; file_validator_t validator;
 	size_t bufSize = sizeof(logBuf) - 1;
@@ -116,38 +121,25 @@ int server(const worker_params_t* info, const req_header_t* header, const config
 		goto exit_error;
 	}
 
-	// check if forbidden
-	fullpath = resolveSafePath(path, config);
-	if (!fullpath) {
-		code = FORBIDDEN;
-		snprintf(logBuf, bufSize, "%s %s %d forbidden", header->method, header->path, code);
-		goto exit_error;
-	}
-
   // handle put
 	if (strcasecmp(header->method, "PUT") == 0) {
-    char e[64] = {0};
-
-    // fails on /uploads/media/test.txt/
-    //          /uploads/media/mail.lst/ 
     if (putAllowed(config, path) == 0) {
       // file name validation
       code = BAD_REQUEST;
-      snprintf(e, sizeof(e)-1, "Bad Request: filename required");
+      error = "Bad Request: filename required";
     } else if (path[strlen(path)-1] == '/') {
       // trailing slashes on put validation
       code = BAD_REQUEST;
-      snprintf(e, sizeof(e)-1, "Bad Request: trailing slash in PUT");
+      error = "Bad Request: trailing slash in PUT";
+    } else if (!(fullpath = resolveSafePath(path, config)) || validFilename(path) != 0) {
+      code = BAD_REQUEST;
+      error = "Bad Request: invalid filename";
     }
 
     if (code == BAD_REQUEST) {
       snprintf(options, sizeof(options)-1, "Connection: close\r\n");
-      resp = resp_header(code, MIME_plain, e, strlen(e), config, options);
-      send(info->sock, resp, strlen(resp), 0);	
-
-      snprintf(logBuf, bufSize, "%s %s %d bad request ('%s')", header->method, header->path, code, e);
-      PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
-      goto exit_clean;
+      snprintf(logBuf, bufSize, "%s %s %d bad request ('%s')", header->method, header->path, code, error);
+      goto exit_error;
     }
 
     char* route = strdup(path);
@@ -162,7 +154,7 @@ int server(const worker_params_t* info, const req_header_t* header, const config
       for (size_t i=0; i<(sizeof(supportedMethod)/sizeof(supportedMethod[0])); i++) {
         size_t len = strlen(allowedMethods);
         if (strcmp(supportedMethod[i], "PUT") != 0)
-          snprintf(allowedMethods+len, sizeof(allowedMethods)-len-1, "%s%s", (i!=0) ? ", " : "", supportedMethod[i]);
+          snprintf(allowedMethods+len, sizeof(allowedMethods)-len-1, "%s%s", (i != 0) ? ", " : "", supportedMethod[i]);
       }
       snprintf(options, sizeof(options)-1,
         "Allow: %s\r\n"
@@ -173,33 +165,70 @@ int server(const worker_params_t* info, const req_header_t* header, const config
       goto exit_error;
     }
 
-    // check if for folder exists
     char* folderpath = strdup(fullpath);
     char* lastSlash = strrchr(folderpath, '\\');
     lastSlash[0] = '\0';
-    if (!(folderpath && _stat64(folderpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR)) {
+    if (!(folderpath && _stat64(folderpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR)) { // check if for folder exists
       code = CONFLICT;
-      snprintf(e, sizeof(e)-1, "Conflict: parent path missing");
-    } else if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR) {
-      // check if target exists and is a directory
+      error = "Conflict: parent path missing";
+    } else if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR) { // check if target exists and is a directory
       code = CONFLICT;
-      snprintf(e, sizeof(e)-1, "Conflict: target is a directory");
+      error = "Conflict: target is a directory";
     }
     if (folderpath) free(folderpath);
 
     if (code == CONFLICT) {
       if (route) free(route);
       snprintf(options, sizeof(options)-1, "Connection: close\r\n");
-      resp = resp_header(code, MIME_plain, e, strlen(e), config, options);
-      send(info->sock, resp, strlen(resp), 0);	
-
-      snprintf(logBuf, bufSize, "%s %s %d conflict ('%s')", header->method, header->path, code, e);
-      PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
-      goto exit_clean;
+      snprintf(logBuf, bufSize, "%s %s %d conflict ('%s')", header->method, header->path, code, error);
+      goto exit_error;
     }
+
+    // missing content length
+    if (!header->contentLength) {
+      if (route) free(route);
+      code = LENGTH_REQUIRED;
+      error = "Length Required";
+      snprintf(options, sizeof(options)-1, "Connection: close\r\n");
+      snprintf(logBuf, bufSize, "%s %s %d length required", header->method, header->path, code);
+      goto exit_error;
+    } else {
+      // too large content
+      uint64_t contentLength;
+      if (parseU64(header->contentLength, &contentLength) != 0 || contentLength > config->maxUploadSize) {
+        if (route) free(route);
+        code = CONTENT_TOO_LARGE;
+        error = "Content Too Large";
+        snprintf(options, sizeof(options)-1, "Connection: close\r\n");
+        snprintf(logBuf, bufSize, "%s %s %d content too large", header->method, header->path, code);
+        goto exit_error;
+      }
+    }
+
+    // match precondition
+    if (header->ifNoneMatch && strcmp(header->ifNoneMatch, "*") == 0) {
+      if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFREG) {
+        if (route) free(route);
+        code = PRECONDITION_FAILED;
+        error = "Precondition Failed";
+        snprintf(options, sizeof(options)-1, "Connection: close\r\n");
+        snprintf(logBuf, bufSize, "%s %s %d precondition failed", header->method, header->path, code);
+        goto exit_error;
+      }
+    }
+
+    // update if file exists
 
     if (route) free(route);
   }
+
+	// check if forbidden
+	fullpath = resolveSafePath(path, config);
+	if (!fullpath) {
+		code = FORBIDDEN;
+		snprintf(logBuf, bufSize, "%s %s %d forbidden", header->method, header->path, code);
+		goto exit_error;
+	}
 
 	// handle get
 	if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR) {
@@ -320,6 +349,7 @@ int server(const worker_params_t* info, const req_header_t* header, const config
 		if (code != PARTIAL) {
 			// 416 error
 			code = OUT_OF_RANGE;
+      snprintf(options, sizeof(options)-1, "Content-Range: bytes */%zu\r\n", fsize);
 			snprintf(logBuf, bufSize, "%s %s %d invalid range", header->method, header->path, code);
 			goto exit_error;
 		}
@@ -392,9 +422,9 @@ exit_error:
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
 
 	if (code != CLIENT_ERROR) {
-		char *e = (strcasecmp(header->method, "HEAD") == 0) ? "" : interpretCode(code);
-		if (code == OUT_OF_RANGE) snprintf(options, sizeof(options), "Content-Range: bytes */%zu\r\n", fsize);
-		resp = resp_header(code, MIME_plain, e, strlen(e), config, options);
+    if (!error)
+      error = (strcasecmp(header->method, "HEAD") == 0) ? "" : interpretCode(code);
+		resp = resp_header(code, MIME_plain, error, strlen(error), config, options);
 		send(info->sock, resp, strlen(resp), 0);	
 	}
 
@@ -482,6 +512,43 @@ int gmt2time64(const char *str, __time64_t *tout) {
 	*tout = parsed;
 	return 0;
 }
+
+int validFilename(const char* fname) {
+  // 1. Reject NULL or empty strings
+  if (!fname || fname[0] == '\0') return 1;
+  size_t len = strlen(fname);
+
+  // 2. Reject trailing spaces or periods (invalid in Windows/NTFS)
+  if (fname[len - 1] == ' ' || fname[len - 1] == '.') return 1;
+
+  // 3. Reject illegal NTFS characters (< > : " / \ | ? *) and ASCII control chars (0-31)
+  const char* illegal = "<>:\"\\|?*";
+  for (size_t i = 0; i < len; i++) {
+    unsigned char c = (unsigned char)fname[i];
+    if (c < 32 || strchr(illegal, c) != NULL) return 1;
+  }
+
+  // 4. Extract base name before the first dot (e.g., "nul.txt" -> "nul")
+  // Windows treats reserved names with extensions as invalid device names too
+  size_t base_len = 0;
+  while (base_len < len && fname[base_len] != '.') base_len++;
+
+  // 5. Reject reserved DOS device names (case-insensitive)
+  // CON, PRN, AUX, NUL, COM1-COM9, LPT1-LPT9
+  if (base_len == 3) {
+    if (_strnicmp(fname, "CON", 3) == 0 ||
+        _strnicmp(fname, "PRN", 3) == 0 ||
+        _strnicmp(fname, "AUX", 3) == 0 ||
+        _strnicmp(fname, "NUL", 3) == 0) {
+        return 1;
+    }
+  } else if (base_len == 4) {
+    if ((_strnicmp(fname, "COM", 3) == 0 || _strnicmp(fname, "LPT", 3) == 0) &&
+      (fname[3] >= '1' && fname[3] <= '9')) return 1;
+  }
+  return 0; // Valid filename
+}
+
 
 char* logRequest(const worker_params_t* info, const char buf[]) {
 	size_t len = strlen(buf) + 31;
