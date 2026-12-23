@@ -10,7 +10,8 @@ typedef struct {
 	SOCKET sock;
 	IPV4_ADDR ip;
 	volatile LONG *threadCount;
-	config_t *config;
+	volatile LONG *g_tmp_seq;
+	const config_t *config;
 } worker_params_t;
 
 typedef struct {

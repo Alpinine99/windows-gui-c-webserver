@@ -39,7 +39,7 @@ file_validator_t genValidator(struct __stat64 st);
 unsigned __stdcall worker(void* a) {
 	worker_params_t* param = (worker_params_t*) a;
 	SOCKET client = param->sock;
-	config_t* config = param->config;
+	const config_t* config = param->config;
 	// handle request
 	int n;
 	http_resp_code_t code = METHOD_NOT_ALLOWED;
@@ -220,11 +220,11 @@ int server(const worker_params_t* info, const req_header_t* header, const config
 
     // open file for writing
     errno = 0;
-    // TODO: Implement tmp file concept
     FILE *target = fopen(fullpath, "wb");
     if (!target) {
+permission_issues:
       // handle file permission failures
-      if (errno == EACCES || errno == ERROR_SHARING_VIOLATION) {
+      if (errno == EACCES || errno == ERROR_SHARING_VIOLATION || errno == ERROR_ACCESS_DENIED) {
         code = FORBIDDEN;
         error = "Forbidden: target locked";
         snprintf(logBuf, bufSize, "%s %s %d target file locked", header->method, header->path, code);
@@ -235,11 +235,26 @@ int server(const worker_params_t* info, const req_header_t* header, const config
       snprintf(options, sizeof(options)-1, "Connection: close\r\n");
       goto exit_error;
     } else {
+      // tmp file for write
+      char tmpFile[MAX_PATH] = {0};
+      snprintf(tmpFile, sizeof(tmpFile)-1, "%s.tmp.%lu.%lu", fullpath,
+          (unsigned long) GetCurrentThreadId(), 
+          (unsigned long) InterlockedIncrement(info->g_tmp_seq)
+      );
+      fclose(target);
+
       int err = 0;
       uint64_t written = 0;
-      if (header->partialDataLen > 0 && 
-          fwrite(header->partialData, 1, header->partialDataLen, target) != (size_t) header->partialDataLen) err = 1;
-      else written += header->partialDataLen;
+      target = fopen(tmpFile, "wb");
+      if (!target) {
+        err = 1;
+        code = SERVER_ERROR;
+        snprintf(logBuf, bufSize, "%s %s %d failed to create temp file", header->method, header->path, code);
+      } else {
+        if (header->partialDataLen > 0 && 
+            fwrite(header->partialData, 1, header->partialDataLen, target) != (size_t) header->partialDataLen) err = 1;
+        else written += header->partialDataLen;
+      }
 
       if (err == 0) {
         ssize_t n;
@@ -267,7 +282,14 @@ int server(const worker_params_t* info, const req_header_t* header, const config
           free(chunk);
         }
       }
+      if (fflush(target) != 0) err = 1;
       fclose(target);
+
+      // move file
+      if (!MoveFileExA(tmpFile, fullpath, MOVEFILE_REPLACE_EXISTING)) {
+        DeleteFileA(tmpFile);
+        goto permission_issues;
+      }
 
       if (err == 0) {
         _stat64(fullpath, &st);

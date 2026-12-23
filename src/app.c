@@ -21,6 +21,7 @@
 
 
 volatile LONG threadCount = 0;
+volatile LONG g_tmp_seq = 0;
 unsigned __stdcall App(void *arg);
 static volatile bool stopProcess = false;
 
@@ -251,6 +252,7 @@ unsigned __stdcall App(void *arg) {
 		param->config = config;
 		param->id = (int) threadCount;
 		param->threadCount = &threadCount;
+		param->g_tmp_seq = &g_tmp_seq;
 		InetNtopA(AF_INET, &caddr.sin_addr, param->ip, INET_ADDRSTRLEN);
 
 #if NDEBUG != 1
