@@ -142,7 +142,8 @@ const char* interpretCode(http_resp_code_t code) {
 		case NOT_MODIFIED:		  	return "Not Modified";
 
 		case BAD_REQUEST: 		  	return "Bad Request";
-		case FORBIDDEN: 			  	return "Unauthorized";
+		case UNAUTHORISED:		  	return "Unauthorized";
+		case FORBIDDEN: 			  	return "Forbidden";
 		case NOT_FOUND: 				  return "File Not Found";
 		case METHOD_NOT_ALLOWED:  return "Method Not Allowed";
 		case CONFLICT:            return "Conflict";
@@ -150,6 +151,7 @@ const char* interpretCode(http_resp_code_t code) {
 		case LENGTH_REQUIRED:     return "Length Required";
 		case CONTENT_TOO_LARGE:   return "Content Too Large";
 		case OUT_OF_RANGE:			  return "Range Not Satisfiable";
+    case INSUFFICIENT_STORAGE:return "Insufficient Storage";
 
 		case NOT_IMPLEMENTED: 	  return "Not Implemented";
 		case SERVER_ERROR: 
@@ -177,11 +179,12 @@ char* formatHeader(const req_header_t* header) {
 		"[CONTENT-TYPE] %s\r\n"
 		"[USER-AGENT] %s\r\n"
 		"[OPTIONS] %s\r\n"
+		"[PARTIAL-DATA] %s\r\n"
 		"----------------------------\r\n",
 		header->method, header->path, header->version, header->host, header->accept,
 		header->referer, header->range, header->ifNoneMatch, header->ifModifiedSince,
     header->origin, header->ACRMethod, header->ACRHeaders, header->contentLength,
-    header->contentType, header->userAgent, header->options
+    header->contentType, header->userAgent, header->options, header->partialData
 	);
 	return buf;
 }
@@ -196,9 +199,10 @@ char* cleanSpace(char* s) {
 	return s;
 }
 
-req_header_t* parseHeader(const char* _reqBuf) {
-  char *reqBuf = _reqBuf ? strdup(_reqBuf) : NULL;
-	if (!reqBuf) return NULL;
+req_header_t* parseHeader(const char* _reqBuf, int bufLength) {
+  char *reqBuf = (char*) malloc(bufLength);
+	if (!reqBuf || !_reqBuf) return NULL;
+  memcpy(reqBuf, _reqBuf, bufLength);
 	req_header_t* header = (req_header_t*) malloc(sizeof(req_header_t));
 	header->method					= NULL;
 	header->path						= NULL;
@@ -221,6 +225,19 @@ req_header_t* parseHeader(const char* _reqBuf) {
 	header->contentType 		= NULL;
 
 	header->options					= NULL;
+  header->partialData     = NULL;
+  header->partialDataLen  = 0;
+
+  char *data = strstr(reqBuf, "\r\n\r\n");
+  if (data) {
+    data[0] = '\0';
+    uint64_t dlen = bufLength - strlen(reqBuf) - strlen("\r\n\r\n");
+    header->partialData = (char*) malloc(dlen);
+    if (header->partialData) {
+      memcpy(header->partialData, data + strlen("\r\n\r\n"), dlen);
+      header->partialDataLen = dlen;
+    }
+  }
 	
 	const char *del = "\r\n";
 	char *ctx;

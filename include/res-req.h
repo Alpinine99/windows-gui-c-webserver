@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdint.h>
 #include <cache-config.h>
 
 #define key_host "host:"
@@ -27,7 +28,8 @@ typedef enum {
 	NOT_MODIFIED					= 304,
 
 	BAD_REQUEST 					= 400,
-	FORBIDDEN 						= 401,
+	UNAUTHORISED					= 401,
+	FORBIDDEN 						= 403,
 	NOT_FOUND 						= 404,
 	METHOD_NOT_ALLOWED 		= 405,
 	CONFLICT           		= 409,
@@ -37,7 +39,8 @@ typedef enum {
 	OUT_OF_RANGE					= 416,
 
 	SERVER_ERROR 					= 500,
-	NOT_IMPLEMENTED 			= 501
+	NOT_IMPLEMENTED 			= 501,
+	INSUFFICIENT_STORAGE	= 507
 } http_resp_code_t;
 
 typedef struct {
@@ -64,6 +67,7 @@ typedef struct {
 	char* options;
 
   char* partialData;
+  uint64_t partialDataLen;
 } req_header_t;
 
 
@@ -77,4 +81,4 @@ const char* interpretCode(http_resp_code_t code);
 const char* getMime(const char* path);
 
 char* resp_header(http_resp_code_t code, const char* mime, const char* data, size_t dlen, const config_t* config, const char options[]);
-req_header_t* parseHeader(const char* reqBuf);
+req_header_t* parseHeader(const char* _reqBuf, int bufLength);

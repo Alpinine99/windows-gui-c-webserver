@@ -11,6 +11,7 @@
 
 #include <ctype.h>
 #include <stddef.h>
+#include <errno.h>
 
 #include <windows.h>
 
@@ -50,10 +51,8 @@ unsigned __stdcall worker(void* a) {
 		else snprintf(logBuf, sizeof(logBuf)-1, "recv error code: %d", WSAGetLastError());
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
 	} else {
-		reqBuf[n] = '\0';
-
 		// header parsing
-		req_header_t* header = parseHeader(reqBuf);
+		req_header_t* header = parseHeader(reqBuf, n);
 		if (!header) {
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning("failed to interpret headers"));
 			goto cleanup;
@@ -146,9 +145,10 @@ int server(const worker_params_t* info, const req_header_t* header, const config
     char* secondSlash = strchr(route+1, '/');
     if (secondSlash) secondSlash[0] = '\0';
 
+    int allowed = putAllowed(config, route);
+    if (route) free(route);
     // check if allowed
-    if (putAllowed(config, route) != 0)  {
-      if (route) free(route);
+    if (allowed != 0)  {
       code = METHOD_NOT_ALLOWED;
       allowedMethods[0] = '\0';
       for (size_t i=0; i<(sizeof(supportedMethod)/sizeof(supportedMethod[0])); i++) {
@@ -178,55 +178,135 @@ int server(const worker_params_t* info, const req_header_t* header, const config
     if (folderpath) free(folderpath);
 
     if (code == CONFLICT) {
-      if (route) free(route);
       snprintf(options, sizeof(options)-1, "Connection: close\r\n");
       snprintf(logBuf, bufSize, "%s %s %d conflict ('%s')", header->method, header->path, code, error);
       goto exit_error;
     }
 
     // missing content length
+    uint64_t contentLength;
     if (!header->contentLength) {
-      if (route) free(route);
       code = LENGTH_REQUIRED;
       error = "Length Required";
       snprintf(options, sizeof(options)-1, "Connection: close\r\n");
       snprintf(logBuf, bufSize, "%s %s %d length required", header->method, header->path, code);
       goto exit_error;
-    } else {
-      // too large content
-      uint64_t contentLength;
-      if (parseU64(header->contentLength, &contentLength) != 0 || contentLength > config->maxUploadSize) {
-        if (route) free(route);
-        code = CONTENT_TOO_LARGE;
-        error = "Content Too Large";
-        snprintf(options, sizeof(options)-1, "Connection: close\r\n");
-        snprintf(logBuf, bufSize, "%s %s %d content too large", header->method, header->path, code);
-        goto exit_error;
-      }
+    } else if (parseU64(header->contentLength, &contentLength) != 0 || contentLength > config->maxUploadSize) { // too large content
+      code = CONTENT_TOO_LARGE;
+      error = "Content Too Large";
+      snprintf(options, sizeof(options)-1, "Connection: close\r\n");
+      snprintf(logBuf, bufSize, "%s %s %d content too large", header->method, header->path, code);
+      goto exit_error;
     }
 
     // match precondition
-    if (header->ifNoneMatch && strcmp(header->ifNoneMatch, "*") == 0) {
-      if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFREG) {
-        if (route) free(route);
-        code = PRECONDITION_FAILED;
-        error = "Precondition Failed";
-        snprintf(options, sizeof(options)-1, "Connection: close\r\n");
-        snprintf(logBuf, bufSize, "%s %s %d precondition failed", header->method, header->path, code);
-        goto exit_error;
-      }
+    if (header->ifNoneMatch && strcmp(header->ifNoneMatch, "*") == 0 &&
+        _stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFREG) {
+      code = PRECONDITION_FAILED;
+      error = "Precondition Failed";
+      snprintf(options, sizeof(options)-1, "Connection: close\r\n");
+      snprintf(logBuf, bufSize, "%s %s %d precondition failed", header->method, header->path, code);
+      goto exit_error;
     }
 
     // update if file exists
+    if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFREG) {
+      // file is gonna be modified
+      code = NO_CONTENT;
+    } else {
+      code = CREATED;
+      snprintf(options, sizeof(options)-1, "Location: %s\r\n", path);
+    }
 
-    if (route) free(route);
+    // open file for writing
+    errno = 0;
+    // TODO: Implement tmp file concept
+    FILE *target = fopen(fullpath, "wb");
+    if (!target) {
+      // handle file permission failures
+      if (errno == EACCES || errno == ERROR_SHARING_VIOLATION) {
+        code = FORBIDDEN;
+        error = "Forbidden: target locked";
+        snprintf(logBuf, bufSize, "%s %s %d target file locked", header->method, header->path, code);
+      } else {
+        code = SERVER_ERROR;
+        snprintf(logBuf, bufSize, "%s %s %d failed to open file", header->method, header->path, code);
+      }
+      snprintf(options, sizeof(options)-1, "Connection: close\r\n");
+      goto exit_error;
+    } else {
+      int err = 0;
+      uint64_t written = 0;
+      if (header->partialDataLen > 0 && 
+          fwrite(header->partialData, 1, header->partialDataLen, target) != (size_t) header->partialDataLen) err = 1;
+      else written += header->partialDataLen;
+
+      if (err == 0) {
+        ssize_t n;
+        uint64_t chunkSize = 1024 * 32; // use 32kb
+        char* chunk = (char*) malloc(chunkSize);
+        if (!chunk) {
+          err = 1;
+          code = SERVER_ERROR;
+          snprintf(logBuf, bufSize, "%s %s %d chunk malloc failed", header->method, header->path, code);
+        } else {
+          while (written < contentLength) {
+            uint64_t r = ((contentLength - written) > chunkSize) ? chunkSize : contentLength - written;
+            if ((n = recv(info->sock, chunk, r, 0)) <= 0) {
+              if (n < 0) {
+                code = CLIENT_ERROR;
+                snprintf(logBuf, bufSize, "socket error: %d", WSAGetLastError());
+              }
+              err = 1; break;
+            }
+            if (fwrite(chunk, 1, n, target) != (size_t) n) {
+              err = 1; break;
+            }
+            written += n;
+          }
+          free(chunk);
+        }
+      }
+      fclose(target);
+
+      if (err == 0) {
+        _stat64(fullpath, &st);
+        validator = genValidator(st);
+        snprintf(options+strlen(options), sizeof(options),
+          "ETag: %s\r\n"
+          "Last-Modified: %s\r\n",
+          validator.etag, validator.last_mod
+        );
+        const char* s = interpretCode(code);
+        resp = resp_header(code, MIME_plain, s, strlen(s), config, options);
+        send(info->sock, resp, strlen(resp), 0);
+
+        snprintf(logBuf, bufSize, "%s %s %d %s", header->method, header->path, code, s);
+        PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));
+        goto exit_clean;
+      } else if (code == CLIENT_ERROR || code == SERVER_ERROR) {
+        goto exit_error;
+      } else {
+        // handle file write issues
+        if (errno == ENOSPC) {
+          code = INSUFFICIENT_STORAGE;
+          error = "Insufficient Storage";
+        } else {
+          code = SERVER_ERROR;
+          error = "Incomplete Write";
+        }
+        snprintf(logBuf, bufSize, "%s %s %d %s", header->method, header->path, code, error);
+        snprintf(options, sizeof(options)-1, "Connection: close\r\n");
+        goto exit_error;
+      }
+    }
   }
 
-	// check if forbidden
+	// check if authorised
 	fullpath = resolveSafePath(path, config);
 	if (!fullpath) {
-		code = FORBIDDEN;
-		snprintf(logBuf, bufSize, "%s %s %d forbidden", header->method, header->path, code);
+		code = UNAUTHORISED;
+		snprintf(logBuf, bufSize, "%s %s %d Unauthorized", header->method, header->path, code);
 		goto exit_error;
 	}
 
@@ -428,9 +508,9 @@ exit_error:
 		send(info->sock, resp, strlen(resp), 0);	
 	}
 
-	if(fullpath) free(fullpath);
-	if(path) free(path);
-	if(resp) free(resp);
+	if (fullpath) free(fullpath);
+	if (path) free(path);
+	if (resp) free(resp);
 	return code;
 }
 
