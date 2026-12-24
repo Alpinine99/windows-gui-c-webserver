@@ -14,56 +14,56 @@
 
 
 static int parseUploadSize(const char* s, uint64_t *out);
-static int unQuote(const config_t* config, int lineNo, char** sp);
+static int unQuote(char** sp);
 
 int loadConfig(config_t* config) {
 	FILE *file = fopen(CONFIGFILE, "r");
 	if (!file) return generateConfig(config);
 
 	int lineNo = 0;
-	char _line[1024] = {0};
+	char _line[1024] = {0}, status[512] = {0};
 	while (fgets(_line, sizeof(_line), file) != NULL) {
 		lineNo++;
 		char *line = _line;
 		line[strlen(line)-1] = '\0';
-#if NDEBUG != 1
-		char *ts = timestamp();
-		char *s = (char*) malloc(1024 + 256);
-		snprintf(s, 1024 + 255, "%s " DEBUG_TAG CONFIGFILE "[%d]:- config line: '%s'\r\n", ts, lineNo, line);
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)s);
-		free(ts);
-#endif
 
-		int len = strlen(line);
-		for (int i=0; i<len; i++) {
+		size_t len = strlen(line);
+		for (size_t i=0; i<len; i++) {
 			if (!isspace((unsigned char)line[0]) || line[0] == EOF) break;
 			line++;
 		}
 		if (strlen(line) <= 0 || line[0] == '#') continue;
+#if NDEBUG != 1
+    size_t llen = strlen(line) + 63;
+		char *s = (char*) malloc(llen + 1);
+		snprintf(s, llen, DEBUG_TAG CONFIGFILE "[%d]:- config line: '%s'\r\n", lineNo, line);
+		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)s);
+#endif
 
 		//interpret config
-		char status[512] = {0};
 		if (strncmp(line, KEY_PORT, strlen(KEY_PORT)) == 0) {
 			char* port = line + strlen(KEY_PORT);
 			if (!port) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- No port specified", lineNo);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
 			config->port = atoi(port);
 			if (config->port <= 0 || config->port >= 65535) {
-				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- invalid port: '%d', port must be an integer in the range 1-65535", lineNo, config->port);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- invalid port: '%d', port must be an integer in the range 1-65535"
+          , lineNo, config->port
+        );
+        goto invalid_config;
 			}
 		} else if (strncmp(line, KEY_BIND_ADDRESS, strlen(KEY_BIND_ADDRESS)) == 0) {
 			char* addr = line + strlen(KEY_BIND_ADDRESS);
 			if (!addr || strlen(addr) == 0) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- No bind address specified", lineNo);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
-			if (unQuote(config, lineNo, &addr) != 0) return 1;
+			if (unQuote(&addr) != 0) {
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- unterminated quote '%s'", lineNo, addr);
+        goto invalid_config;
+      }
 
 			if (strncmp(addr, "127.0.0.1", strlen("127.0.0.1")) == 0 || strncmp(addr, "localhost", strlen("localhost")) == 0) {
 				config->address = "127.0.0.1";
@@ -71,63 +71,67 @@ int loadConfig(config_t* config) {
 				config->address = "0.0.0.0";
 			} else {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- invalid bind address: '%s', use (localhost|127.0.0.1|0.0.0.0)", lineNo, addr);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
 		} else if (strncmp(line, KEY_PATH, strlen(KEY_PATH)) == 0) {
 			char* path = line + strlen(KEY_PATH);
 			if (!path || strlen(path) == 0) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- No path specified", lineNo);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
-			if (unQuote(config, lineNo, &path) != 0) return 1;
+			if (unQuote(&path) != 0) {
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- unterminated quote '%s'", lineNo, path);
+        goto invalid_config;
+      }
 
 			struct _stat64 st;
 			if (_stat64(path, &st) != 0 || !(st.st_mode & _S_IFDIR)) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- invalid directory specified: '%s', use . for current directory", lineNo, path);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
 			config->path = strdup(path);
 		} else if (strncmp(line, KEY_SERVER_NAME, strlen(KEY_SERVER_NAME)) == 0) {
 			config->serverName = strdup(line + strlen(KEY_SERVER_NAME));
 			if (!config->serverName || strlen(config->serverName) == 0) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- No name specified", lineNo);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
-			if (unQuote(config, lineNo, &config->serverName) != 0) return 1;
+			if (unQuote(&config->serverName) != 0) {
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- unterminated quote '%s'", lineNo, config->serverName);
+        goto invalid_config;
+      }
 
 			if (strlen(config->serverName) > MAX_SERVER_NAME_LEN) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- invalid server name: %s, server name maximum length is: %d",
 					lineNo, config->serverName, MAX_SERVER_NAME_LEN
 				);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
 		} else if (strncmp(line, KEY_MAX_UPLOAD_SIZE, strlen(KEY_MAX_UPLOAD_SIZE)) == 0) {
 			char *fsize = line+strlen(KEY_MAX_UPLOAD_SIZE);
 			if (!fsize || strlen(fsize) == 0) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- No upload size specified", lineNo);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
-			if (unQuote(config, lineNo, &fsize) != 0) return 1;
+			if (unQuote(&fsize) != 0) {
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- unterminated quote '%s'", lineNo, fsize);
+        goto invalid_config;
+      }
 
 			if (parseUploadSize(fsize, &config->maxUploadSize) != 0) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- '%s' invalid size specified, use suffix (K|M|G) else bytes", lineNo, fsize);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
 		} else if (strncmp(line, KEY_UPLOAD_ROUTES, strlen(KEY_UPLOAD_ROUTES)) == 0) {
 			char* routes = line + strlen(KEY_UPLOAD_ROUTES);
 			if (!routes || strlen(routes) == 0) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- No upload routes specified", lineNo);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
-			if (unQuote(config, lineNo, &routes) != 0) return 1;
+			if (unQuote(&routes) != 0) {
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- unterminated quote '%s'", lineNo, routes);
+        goto invalid_config;
+      }
 
 			int err = 0;
 			if (routes[0] != '/') err = 1;
@@ -140,8 +144,7 @@ int loadConfig(config_t* config) {
 			}
 			if (err != 0) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- '%s' ensure all uploads routes contain only one / at the start", lineNo, routes);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
       if (routes[strlen(routes)-1] == ',') routes[strlen(routes)-1] = '\0';
 			config->uploadRoutes = strdup(routes);
@@ -149,32 +152,50 @@ int loadConfig(config_t* config) {
 			char *maxTStr = line + strlen(KEY_MAX_THREADS);
 			if (!maxTStr || strlen(maxTStr) == 0) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- No thread count specified", lineNo);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
 			uint64_t maxThreads;
 			if (parseU64(maxTStr, &maxThreads) != 0) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- '%s' invalid thread count specified", lineNo, maxTStr);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
 			if (maxThreads < 1 || maxThreads > MAX_THREAD_COUNT) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- '%s' thread count must be in the range 1-%d", lineNo, maxTStr, MAX_THREAD_COUNT);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto invalid_config;
 			}
 			config->maxThreads = (LONG) maxThreads;
+		} else if (strncmp(line, KEY_SOCKET_TIMEOUT_S, strlen(KEY_SOCKET_TIMEOUT_S)) == 0) {
+			char *timeoutStr = line + strlen(KEY_SOCKET_TIMEOUT_S);
+			if (!timeoutStr || strlen(timeoutStr) == 0) {
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- No timeout specified", lineNo);
+        goto invalid_config;
+			}
+			uint64_t timeout_s;
+			if (parseU64(timeoutStr, &timeout_s) != 0) {
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- '%s' invalid timeout specified", lineNo, timeoutStr);
+        goto invalid_config;
+			}
+			if (timeout_s < 1) {
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- '%s' timeout must be >0", lineNo, timeoutStr);
+        goto invalid_config;
+			}
+      config->timeout_s = (DWORD) timeout_s;
 		} else {
-			snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- '%.400s' unknown config", lineNo, line);
-			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-			return 1;
+      snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- '%.400s' unknown config", lineNo, line);
+      goto invalid_config;
 		}
 	}
+
 	fclose(file);
 	return 0;
+
+invalid_config:
+  fclose(file);
+  PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
+  return 1;
 }
 
-static int unQuote(const config_t* config, int lineNo, char** sp) {
+static int unQuote(char** sp) {
 	char *s = *sp;
 	size_t len = strlen(s);
 	// cleanup quotes
@@ -185,12 +206,7 @@ static int unQuote(const config_t* config, int lineNo, char** sp) {
 		len = strlen(s);
 	}
 
-	if (len >= 2 && (s[0] == '"' || s[len-1] == '"' ||	s[0] == '\'' || s[len-1] == '\'')) {
-		char status[128] = {0};
-		snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- '%.40s' unterminated quote", lineNo, s);
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-		return 1;
-	}
+	if (len >= 2 && (s[0] == '"' || s[len-1] == '"' ||	s[0] == '\'' || s[len-1] == '\'')) return 1;
 	return 0; 
 }
 
@@ -236,7 +252,10 @@ int generateConfig(config_t* config) {
 		"\n"
 		"# Number on concurrent threads allowed\n"
 		KEY_MAX_THREADS				"%d\n"
-		"\n", DEFAULT_PORT, DEFAULT_MAX_THREADS
+		"\n"
+		"# Time in seconds to close stale connections\n"
+		KEY_SOCKET_TIMEOUT_S				"%d\n"
+		"\n", DEFAULT_PORT, DEFAULT_MAX_THREADS, DEFAULT_SOCK_TIMEOUT_S
 	);
 	fwrite(conf, 1, strlen(conf), file);
 	fclose(file);
@@ -247,6 +266,7 @@ int generateConfig(config_t* config) {
 	config->serverName = DEFAULT_SERVER_NAME;
 	config->uploadRoutes = DEFAULT_UPLOAD_ROUTES;
 	config->maxThreads = DEFAULT_MAX_THREADS;
+  config->timeout_s = DEFAULT_SOCK_TIMEOUT_S;
 	parseUploadSize(DEFAULT_MAX_UPLOAD_SIZE, &config->maxUploadSize);
 
 	return 0;

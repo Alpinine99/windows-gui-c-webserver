@@ -5,3 +5,4 @@ site/*
 *.swp
 .vscode/*
 debug.log
+*__pycache__*

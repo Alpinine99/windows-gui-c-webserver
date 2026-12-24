@@ -1,19 +1,24 @@
 CC := x86_64-w64-mingw32-gcc
 
-CC_FLAGS := -Wall -Wextra -Wno-unused-parameter -Iinclude -DNDEBUG=1
-LD_FLAGS := -mwindows -lws2_32
+CC_FLAGS := -Wall -Wextra -Wno-unused-parameter -Iinclude
+LD_FLAGS := -mwindows -lws2_32 -fuse-ld=lld
 
 SOURCES := $(wildcard src/*.c)
 OBJECTS := $(SOURCES:src/%.c=build/%.o)
+TARGET	:= build/winwebs
 
-all: build/main
+NDEBUG := 1
+
+all: CC_FLAGS += -DNDEBUG=$(NDEBUG)
+all: $(TARGET)
 
 rebuild: clean all
 
 debug: CC_FLAGS += -g -O0
+debug: NDEBUG = 0
 debug: clean all
 
-build/main: $(OBJECTS)
+$(TARGET): $(OBJECTS)
 	$(CC) -o $@ $^ $(LD_FLAGS)
 
 build/%.o: src/%.c | build
@@ -23,7 +28,7 @@ build:
 	mkdir $@
 
 run: all
-	.\build\main.exe
+	$(TARGET).exe
 
 clean:
 	$(RM) -r build

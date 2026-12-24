@@ -166,11 +166,24 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 	print("\n")
 
 
-# options test
+# options / test
 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 	barner("options / test")
 	s.connect(server)
 	s.sendall("OPTIONS /test.txt HTTP/1.1\r\nHost: localhost:8080\r\n\r\n".encode("utf-8"))
+	while True:
+		data = s.recv(1024)
+		if len(data) <= 0: break
+		print(data.decode("utf-8"), flush=True, end="")
+
+	print("\n")
+
+
+# options /uploads test
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+	barner("options /uploads test")
+	s.connect(server)
+	s.sendall("OPTIONS /uploads HTTP/1.1\r\nHost: localhost:8080\r\n\r\n".encode("utf-8"))
 	while True:
 		data = s.recv(1024)
 		if len(data) <= 0: break
@@ -196,10 +209,77 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
 	barner("invalid dir put test")
 	s.connect(server)
-	s.sendall("PUT /uploads/media/file.txt/ HTTP/1.1\r\nHost: localhost:8080\r\n\r\n".encode("utf-8"))
+	s.sendall("PUT /uploads/media/images/img.jpg HTTP/1.1\r\nHost: localhost:8080\r\n\r\n".encode("utf-8"))
 	while True:
 		data = s.recv(1024)
 		if len(data) <= 0: break
 		print(data.decode("utf-8"), flush=True, end="")
 
 	print("\n")
+
+
+# put trailing slash
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+    barner("trailing / put test")
+    s.connect(server)
+    s.sendall("PUT /uploads/media/images/img.jpg/ HTTP/1.1\r\nHost: localhost:8080\r\n\r\n".encode("utf-8"))
+    while True:
+        data = s.recv(1024)
+        if len(data) <= 0: break
+        print(data.decode("utf-8"), flush=True, end="")
+
+    print("\n")
+
+
+# put missing content len
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+	barner("missing content len put test")
+	s.connect(server)
+	s.sendall("PUT /uploads/media/image HTTP/1.1\r\nHost: localhost:8080\r\n\r\n".encode("utf-8"))
+	while True:
+		data = s.recv(1024)
+		if len(data) <= 0: break
+		print(data.decode("utf-8"), flush=True, end="")
+
+	print("\n")
+
+
+# put content too large
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+    barner("content len too large put test")
+    s.connect(server)
+    s.sendall(f"PUT /uploads/media/image HTTP/1.1\r\nContent-Length: {1024 * 1024 * 1024}\r\nHost: localhost:8080\r\n\r\n".encode("utf-8"))
+    while True:
+        data = s.recv(1024)
+        if len(data) <= 0: break
+        print(data.decode("utf-8"), flush=True, end="")
+
+    print("\n")
+
+
+# put invalid file name
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+    barner("invalid file name put test")
+    s.connect(server)
+    string = "This is a test file for validity of the server file name"
+    s.sendall(f"PUT /uploads/media/con.txt HTTP/1.1\r\nContent-Length: {len(string)}\r\nHost: localhost:8080\r\n\r\n{string}".encode("utf-8"))
+    while True:
+        data = s.recv(1024)
+        if len(data) <= 0: break
+        print(data.decode("utf-8"), flush=True, end="")
+
+    print("\n")
+
+
+# put timeout
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+    barner("timeout put test")
+    s.connect(server)
+    string = "This is a test file for validity of the server file name"
+    s.sendall(f"PUT /uploads/media/file.txt HTTP/1.1\r\nContent-Length: {len(string)}\r\nHost: localhost:8080\r\n\r\n".encode("utf-8"))
+    while True:
+        data = s.recv(1024)
+        if len(data) <= 0: break
+        print(data.decode("utf-8"), flush=True, end="")
+
+    print("\n")

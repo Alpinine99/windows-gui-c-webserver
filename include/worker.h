@@ -1,5 +1,7 @@
 #pragma once
 
+#include <ws2tcpip.h>
+
 #include <res-req.h>
 #include <cache-config.h>
 
@@ -14,10 +16,6 @@ typedef struct {
 	const config_t *config;
 } worker_params_t;
 
-typedef struct {
-	char etag[64];
-	char last_mod[40];
-} file_validator_t;
 
 unsigned __stdcall worker(void* a);
 char* logRequest(const worker_params_t* info, const char buf[]);

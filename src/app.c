@@ -28,19 +28,19 @@ static volatile bool stopProcess = false;
 int startApp(HWND hwnd, void *arg) {
 	config_t *config = (config_t*) malloc(sizeof(config_t));
 	if (!config) return 1;
-	config->hwnd = hwnd;
 	if (loadConfig(config) != 0) {
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error("failed to load config file, check and restart"));
 		return 1;
 	}
+	config->hwnd = hwnd;
 
 	char *arguments = (char*) arg;
 #if NDEBUG != 1
-	char *text = (char*) malloc(256);
-	char *ts = timestamp();
-	snprintf(text, 255, "%s " DEBUG_TAG "arguments=%s\r\n", ts, arguments);
-	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)text);
-	free(ts);
+  if (strlen(arguments) > 0) {
+    char *text = (char*) malloc(strlen(arguments) + 32);
+    snprintf(text, 255, DEBUG_TAG "arguments=%s\r\n", ts, arguments);
+    PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)text);
+  }
 #endif
 
 	// interpret arguments
@@ -171,11 +171,12 @@ unsigned __stdcall App(void *arg) {
 		"  .path=%s,\r\n"
 		"  .name=%s,\r\n"
 		"  .maxThreads=%ld,\r\n"
+		"  .timeout_s=%ld,\r\n"
 		"  .uploadRoutes=%s,\r\n"
 		"  .maxUploadSize=%zu\r\n"
 		"}\r\n", config->port, config->address, config->path,
-		config->serverName, config->maxThreads, config->uploadRoutes,
-		config->maxUploadSize
+		config->serverName, config->maxThreads, config->timeout_s,
+    config->uploadRoutes,	config->maxUploadSize
 	);
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)s);
 
@@ -224,6 +225,7 @@ unsigned __stdcall App(void *arg) {
 
 	struct sockaddr_in caddr = {0};
 	socklen_t len = sizeof(caddr);
+  DWORD timeout_ms = config->timeout_s * 1000;
 	while (!stopProcess) {
 		LONG count = InterlockedCompareExchange(&threadCount, 0, 0);
 		if (count > config->maxThreads) {
@@ -240,6 +242,9 @@ unsigned __stdcall App(void *arg) {
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
 			continue;
 		}
+
+    // set read timeout
+    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, (const char*) &timeout_ms, sizeof(timeout_ms));
 		
 		worker_params_t* param = (worker_params_t*) malloc(sizeof(worker_params_t));
 		if (!param) {

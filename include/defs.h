@@ -27,6 +27,7 @@
 #define DEFAULT_MAX_UPLOAD_SIZE "10M"		// 10M, 10G, 10K
 #define DEFAULT_UPLOAD_ROUTES "/uploads,/media" // comma separated relative to DEFAULT_SERVE_PATH
 #define DEFAULT_MAX_THREADS 4
+#define DEFAULT_SOCK_TIMEOUT_S 5
 
 #define MAX_SERVER_NAME_LEN 30
 #define MAX_THREAD_COUNT 		1000
@@ -39,6 +40,7 @@
 #define KEY_MAX_UPLOAD_SIZE			"MAX_UPLOAD_SIZE="
 #define KEY_UPLOAD_ROUTES 			"UPLOAD_ROUTES="
 #define KEY_MAX_THREADS					"MAX_THREADS="
+#define KEY_SOCKET_TIMEOUT_S		"KEEP_ALIVE="
 
 // tags
 #define INFO_TAG		"INFO  "

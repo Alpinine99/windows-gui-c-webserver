@@ -1,0 +1,530 @@
+#include <stdio.h>
+#include <string.h>
+#include <stdint.h>
+#include <sys/stat.h>
+
+#include <ctype.h>
+#include <stddef.h>
+#include <errno.h>
+
+#include <locale.h>
+#include <time.h>
+
+#include <worker.h>
+#include <methods.h>
+#include <cache-config.h>
+
+#include <res-req.h>
+#include <windows.h>
+
+#ifndef _UCRT
+#error "This source requires the windows UCRT runtime (compile with MSYS2 ucrt64 or MSVC)"
+#endif
+
+
+int putAllowed(const config_t* config, const char* target);
+int validFilename(const char* fname);
+http_resp_code_t writeFile2Socket(SOCKET client, const char* header, const char* fullpath, uint64_t start, uint64_t end);
+
+
+http_resp_code_t httpOptions(const worker_params_t* info, const req_header_t* header, const config_t* config) {
+  char *methods;
+  if (strcmp(header->path, "*") == 0) allowedMethods(NULL, NULL, &methods);
+  else allowedMethods(config, header->path, &methods);
+
+  char options[512] = {0};
+  snprintf(options, sizeof(options)-1, "Allow: %s\r\nContent-Length: 0\r\n", methods);
+  if (header->origin && header->ACRMethod && header->ACRHeaders) {
+    snprintf(options+strlen(options), sizeof(options)-strlen(options)-1,
+      "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: %s\r\n"
+      "Access-Control-Allow-Headers: If-None-Match, If-Modified-Since, Content-Type\r\n"
+      "Access-Control-Max-Age: 86400\r\n", methods
+    );
+  }
+  http_resp_code_t code = NO_CONTENT;
+  char *resp = resp_header(code, NULL, NULL, 0, NULL, options);
+  send(info->sock, resp, strlen(resp), 0);
+  free(resp); free(methods);
+  return code;
+}
+
+http_resp_code_t httpGet(const worker_params_t* info, const req_header_t* header, const config_t* config) {
+	// decode url
+  int connHandled = 0;
+  http_resp_code_t code = OK;
+	char* path = decodeUri(header->path);
+	if (!path) {
+		code = BAD_REQUEST;
+		goto __return_get;
+	}
+
+	// check if authorised
+	char *fullpath = resolveSafePath(path, config);
+	if (!fullpath) {
+		code = UNAUTHORISED;
+		goto __return_get;
+	}
+
+	// handle get
+	struct __stat64 st;
+	if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR) {
+		size_t flen = strlen(fullpath) + strlen("index.html") + 4;
+		char p[flen];
+		snprintf(p, flen-1, "%s\\index.html", fullpath);
+		free(fullpath);
+		fullpath = strdup(p);
+	}
+
+	// check if file is present
+	if (_stat64(fullpath, &st) != 0 || !((st.st_mode & _S_IFMT) == _S_IFREG)) {
+		code = NOT_FOUND;
+		goto __return_get;
+	}
+
+	// handle not modified
+	file_validator_t validator = genValidator(st);
+	if (header->ifNoneMatch) {
+		// handle If-None-Match: * and If-None-Match: "69480110-1400"
+		if (strcmp(header->ifNoneMatch, validator.etag) == 0 || strcmp(header->ifNoneMatch, "*") == 0)
+			code = NOT_MODIFIED;
+		else if (strstr(header->ifNoneMatch, "W/")) {
+			// handle If-None-Match: "old-etag-111", W/"69480110-1400"
+			char* etag = strchr(header->ifNoneMatch, '/');
+			if (etag) {
+				etag++;
+				if (strcmp(etag, validator.etag) == 0)
+					code = NOT_MODIFIED;
+			}
+		}
+	} else if (header->ifModifiedSince) {
+		// handle If-Modified-Since: Mon, 21 Dec 2026 12:30:00 GMT
+		__time64_t clientMtime;
+		if (gmt2time64(header->ifModifiedSince, &clientMtime) == 0 && clientMtime >= st.st_mtime) code = NOT_MODIFIED;
+	}
+
+  char options[512] = {'\0'};
+	if (code == NOT_MODIFIED) {
+		snprintf(options, sizeof(options),
+			"ETag: %s\r\n"
+			"Last-Modified: %s\r\n",
+			validator.etag, validator.last_mod
+		);
+		goto __return_get;
+	}
+
+	// enter default header options
+	snprintf(options, sizeof(options),
+		"ETag: %s\r\n"
+		"Last-Modified: %s\r\n"
+		"Accept-Ranges: bytes\r\n",
+		validator.etag, validator.last_mod
+	);
+	
+  uint64_t fsize = (uint64_t) st.st_size;
+	uint64_t start = 0; uint64_t end = fsize;
+	// handle partial download
+	if (header->range) {
+		code = PARTIAL;
+		const char* sep = "-";
+		char *cont = strdup(header->range + strlen("bytes=")), *ctx;
+		char *start_s = NULL, *stop_s = NULL;
+		if (cont[0] != '-') {
+			start_s = strtok_s(cont, sep, &ctx);
+			stop_s = strtok_s(NULL, sep, &ctx);
+		} else
+			stop_s = strtok_s(cont, sep, &ctx);
+
+		if (!start_s) {
+			// handle partial from the end -100
+			uint64_t range;
+			end = fsize - 1;
+			if (parseU64(stop_s, &range) != 0 || fsize == 0 || range == 0) code = OUT_OF_RANGE;
+			else start = (range >= fsize) ? 0 : fsize - range;
+		} else if (!stop_s) {
+			// handle partial from the start 100-
+			end = fsize - 1;
+			if (parseU64(start_s, &start) != 0 || start >= fsize) code = OUT_OF_RANGE;
+		} else {
+			// handle valid ranges 10-20
+			if (end >= fsize) end = fsize - 1;
+			if (parseU64(start_s, &start) != 0 || parseU64(stop_s, &end) != 0 || start >= fsize || start > end) code = OUT_OF_RANGE;
+		}
+
+		if (code != PARTIAL) {
+			// 416 error
+			code = OUT_OF_RANGE;
+      snprintf(options, sizeof(options)-1, "Content-Range: bytes */%zu\r\n", fsize);
+			goto __return_get;
+		}
+
+		// generate header options
+		snprintf(options+strlen(options), sizeof(options)-strlen(options),
+			"Content-Range: bytes %zu-%zu/%zu\r\n", start, end, fsize
+		);
+	}
+
+  const char *mime = getMime(fullpath);
+  char *resp = resp_header(code, mime, NULL, end - start, config, options);
+  http_resp_code_t rcode = writeFile2Socket(info->sock, resp, fullpath, start, end);
+  free(resp);
+
+  if (rcode == OK) connHandled = 1;
+  else code = rcode;
+
+__return_get:
+	if (code != CLIENT_ERROR && connHandled == 0) {
+    const char* status = interpretCode(code);
+		char *resp = resp_header(code, MIME_plain, status, strlen(status), config, options);
+		send(info->sock, resp, strlen(resp), 0);	
+    free(resp);
+	}
+	if (fullpath) free(fullpath);
+	if (path) free(path);
+  return code;
+}
+
+http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header, const config_t* config) {
+  char *fullpath = NULL;
+  const char *status = NULL;
+  char options[512] = {'\0'};
+  http_resp_code_t code = NO_CONTENT;
+
+  char *path = decodeUri(header->path);
+  if (!path) {
+    code = BAD_REQUEST;
+    goto __return_put;
+  }
+
+  if (putAllowed(config, path) == 0) {
+    // file name validation
+    code = BAD_REQUEST;
+    status = "Bad Request: filename required";
+  } else if (path[strlen(path)-1] == '/') {
+    // trailing slashes on put validation
+    code = BAD_REQUEST;
+    status = "Bad Request: trailing slash in PUT";
+  } else if (!(fullpath = resolveSafePath(path, config)) || validFilename(path) != 0) {
+    code = BAD_REQUEST;
+    status = "Bad Request: invalid filename";
+  }
+
+  if (code == BAD_REQUEST) {
+    goto __return_put;
+  }
+
+  char* route = strdup(path);
+  char* secondSlash = strchr(route+1, '/');
+  if (secondSlash) secondSlash[0] = '\0';
+
+  int allowed = putAllowed(config, route);
+  if (route) free(route);
+  // check if allowed
+  if (allowed != 0)  {
+    code = METHOD_NOT_ALLOWED;
+    char *methods;
+    allowedMethods(config, path, &methods);
+    snprintf(options, sizeof(options)-1, "Allow: %s\r\n", methods);
+    free(methods);
+    goto __return_put;
+  }
+
+  struct __stat64 st = {0};
+  char* folderpath = strdup(fullpath);
+  char* lastSlash = strrchr(folderpath, '\\');
+  lastSlash[0] = '\0';
+  if (!(folderpath && _stat64(folderpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR)) { // check if for folder exists
+    code = CONFLICT;
+    status = "Conflict: parent path missing";
+  } else if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFDIR) { // check if target exists and is a directory
+    code = CONFLICT;
+    status = "Conflict: target is a directory";
+  }
+  if (folderpath) free(folderpath);
+
+  if (code == CONFLICT) {
+    goto __return_put;
+  }
+
+  // missing content length
+  uint64_t contentLength;
+  if (!header->contentLength) {
+    code = LENGTH_REQUIRED;
+    status = "Length Required";
+    goto __return_put;
+  } else if (parseU64(header->contentLength, &contentLength) != 0 || contentLength > config->maxUploadSize) { // too large content
+    code = CONTENT_TOO_LARGE;
+    status = "Content Too Large";
+    goto __return_put;
+  }
+
+  // match precondition
+  if (header->ifNoneMatch && strcmp(header->ifNoneMatch, "*") == 0 &&
+      _stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFREG) {
+    code = PRECONDITION_FAILED;
+    status = "Precondition Failed";
+    goto __return_put;
+  }
+
+  // update if file exists
+  if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFREG) code = NO_CONTENT;
+  else code = CREATED;
+
+  // open file for writing
+  errno = 0;
+  FILE *target = fopen(fullpath, "wb");
+  if (!target) {
+permission_issues:
+    // handle file permission failures
+    if (errno == EACCES || errno == ERROR_SHARING_VIOLATION || errno == ERROR_ACCESS_DENIED) {
+      code = FORBIDDEN;
+      status = "Forbidden: target locked";
+    } else code = SERVER_ERROR;
+    goto __return_put;
+  }
+  fclose(target);
+
+  // tmp file for write
+  char tmpFile[MAX_PATH] = {0};
+  snprintf(tmpFile, sizeof(tmpFile)-1, "%s.tmp.%lu.%lu", fullpath,
+      (unsigned long) GetCurrentThreadId(), 
+      (unsigned long) InterlockedIncrement(info->g_tmp_seq)
+  );
+
+  target = fopen(tmpFile, "wb");
+  if (!target) {
+    code = SERVER_ERROR;
+  } else {
+    if (header->partialDataLen == 0 || fwrite(header->partialData, 1, header->partialDataLen, target) == (size_t) header->partialDataLen) {
+      ssize_t n;
+      uint64_t written = header->partialDataLen, chunkSize = 1024 * 32; // use 32kb
+      char* chunk = (char*) malloc(chunkSize);
+      if (!chunk) {
+        code = SERVER_ERROR;
+      } else {
+        while (written < contentLength) {
+          uint64_t r = ((contentLength - written) > chunkSize) ? chunkSize : contentLength - written;
+          if ((n = recv(info->sock, chunk, r, 0)) <= 0) {
+            if (n < 0) code = CLIENT_ERROR;
+            else code = SERVER_ERROR;
+            break;
+          }
+          if (fwrite(chunk, 1, n, target) != (size_t) n) {
+            code = SERVER_ERROR;
+            break;
+          }
+          written += n;
+        }
+        free(chunk);
+      }
+    }
+    if (fflush(target) != 0) code = SERVER_ERROR;
+    fclose(target);
+
+    // move file
+    if (!MoveFileExA(tmpFile, fullpath, MOVEFILE_REPLACE_EXISTING)) {
+      DeleteFileA(tmpFile);
+      goto permission_issues;
+    }
+  }
+
+  // reply to socket
+  if (code == NO_CONTENT || code == CREATED) {
+    _stat64(fullpath, &st);
+    file_validator_t validator = genValidator(st);
+    snprintf(options, sizeof(options),
+      "ETag: %s\r\n"
+      "Last-Modified: %s\r\n",
+      validator.etag, validator.last_mod
+    );
+    if (code == CREATED)
+      snprintf(options+strlen(options), sizeof(options)-1, "Location: %s\r\n", path);
+  } else if (code == SERVER_ERROR && errno == ENOSPC) {
+    // handle file write issues
+    code = INSUFFICIENT_STORAGE;
+    status = "Insufficient Storage";
+  }
+
+__return_put:
+	if (code != CLIENT_ERROR) {
+    if (code != NO_CONTENT && code != CREATED)
+      snprintf(options+strlen(options), sizeof(options)-1, "Connection: close\r\n");
+    if (!status) status = interpretCode(code);
+
+		char *resp = resp_header(code, MIME_plain, status, strlen(status), config, options);
+		send(info->sock, resp, strlen(resp), 0);	
+    free(resp);
+	}
+
+	if (fullpath) free(fullpath);
+	if (path) free(path);
+  return code;
+}
+
+http_resp_code_t writeFile2Socket(SOCKET client, const char* header, const char* fullpath, uint64_t start, uint64_t end) {
+  http_resp_code_t code = OK;
+	// serve file
+	FILE *file = fopen(fullpath, "rb");
+	if (!file) {
+		code = SERVER_ERROR;
+	} else {
+		// 32 kb chunk on heap, thread only get 1mb of stack
+		uint64_t sent = 0, range = end - start, chunkSize = 1024 * 32;
+		char* chunk = (char*) malloc(chunkSize);
+		if (!chunk) {
+			code = SERVER_ERROR;
+		} else {
+			send(client, header, strlen(header), 0);
+			while (sent < range) {
+				// set cursor to the sent bytes offset
+				_fseeki64(file, (__int64) start + sent, SEEK_SET);
+
+				uint64_t r = ((range - sent) > chunkSize) ? chunkSize : range - sent;
+				fread(chunk, 1, r, file);
+				int snt = send(client, chunk, r, 0);
+				if (snt < 0) {
+					code = CLIENT_ERROR;
+					break;
+				}
+				sent += snt;
+			}
+			if (chunk) free(chunk);
+		}
+		fclose(file);
+	}
+  return code;
+}
+
+const char* allMethods() {
+  return "GET, HEAD, OPTIONS, PUT, DELETE, PATCH, POST, TRACE, CONNECT, QUERY";
+}
+
+void allowedMethods(const config_t* config, const char *route, char** methods) {
+  size_t len = 64, slen = 0;
+  *methods = (char*) malloc(len + 1);
+  if (!config || !route || putAllowed(config, route) == 0) {
+    snprintf(*methods, len, "PUT, PATCH, DELETE, ");
+    slen = strlen(*methods);
+  }
+
+  snprintf(*methods+slen, len-slen, "GET, OPTIONS, HEAD");
+}
+
+int putAllowed(const config_t* config, const char* target) {
+  if (!target) return 1;
+  char* routes = strdup(config->uploadRoutes);
+  char* route = strrchr(routes, ',');
+  // loops over /media,/uploads,/data kinda of structure and return 0 on match with target
+  while (route) {
+    route++;
+    if (strcmp(route, target) == 0) goto allowed;
+    route[-1] = '\0';
+    route = strrchr(routes, ',');
+  }
+  route = routes;
+  if (strcmp(route, target) == 0) goto allowed;
+
+  if (routes) free(routes);
+  return 1;
+
+allowed:
+  if (routes) free(routes);
+  return 0;
+}
+
+file_validator_t genValidator(struct _stat64 st) {
+	// only created once when this function is ran else reuse the existing
+	static _locale_t c_loc = NULL;
+	if (!c_loc) c_loc = _create_locale(LC_TIME, "C");
+	file_validator_t fvalid;
+	struct tm gmt;
+	// _strftime_l requires mingw-w64-ucrt-x86_64-gcc to link
+	if (_gmtime64_s(&gmt, &st.st_mtime) != 0 ||
+		_strftime_l(fvalid.last_mod, sizeof(fvalid.last_mod), "%a, %d %b %Y %H:%M:%S GMT", &gmt, c_loc) == 0) {
+		fvalid.last_mod[0] = '\0';
+	}
+	snprintf(fvalid.etag, sizeof(fvalid.etag), "\"%llx-%llx\"", 
+		(unsigned long long) st.st_mtime, (unsigned long long) st.st_size
+	);
+	return fvalid;
+}
+
+int gmt2time64(const char *str, __time64_t *tout) {
+	if (!str || !tout) return 1;
+	char wkday[4], monStr[4], tz[4];
+	int day, year, hour, min, sec;
+
+	// Parses "Mon, 21 Dec 2026 12:30:00 GMT"
+	if (sscanf(str, "%3s, %2d %3s %4d %2d:%2d:%2d %3s",
+		wkday, &day, monStr, &year, &hour, &min, &sec, tz) != 8)
+		return 1;
+
+	// year cannot be less that epoch 0
+	if (strcmp(tz, "GMT") != 0 || year < 1970) return 1;
+
+	static const char *MONTHS[] = {
+		"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+		"Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+	};
+	int mon = -1;
+	for (int i=0; i<12; i++) {
+		if (strcmp(monStr, MONTHS[i]) == 0) {
+			mon = i; break;
+		}
+	}
+	if (mon < 0) return 1;
+	
+	struct tm t = {
+		.tm_mday  = day,
+		.tm_mon   = mon,
+		.tm_year	= year - 1900,
+		.tm_hour	= hour,
+		.tm_min		= min,
+		.tm_sec		= sec
+	};
+
+	__time64_t parsed = _mkgmtime64(&t);
+	if (parsed == -1) return 1;
+	*tout = parsed;
+	return 0;
+}
+
+int validFilename(const char* fname) {
+  // 1. Reject NULL or empty strings
+  if (!fname || fname[0] == '\0') return 1;
+
+  // get base name
+  const char *base = strrchr(fname, '/');
+  if (!base) base = fname;
+  else base++;
+  size_t len = strlen(base);
+
+  // 2. Reject trailing spaces or periods (invalid in Windows/NTFS)
+  if (base[len - 1] == ' ' || base[len - 1] == '.') return 1;
+
+  // 3. Reject illegal NTFS characters (< > : " / \ | ? *) and ASCII control chars (0-31)
+  const char* illegal = "<>:\"/\\|?*";
+  for (size_t i = 0; i < len; i++) {
+    unsigned char c = (unsigned char)base[i];
+    if (c < 32 || strchr(illegal, c) != NULL) return 1;
+  }
+
+  // 4. Extract base name before the first dot (e.g., "nul.txt" -> "nul")
+  // Windows treats reserved names with extensions as invalid device names too
+  size_t base_len = 0;
+  while (base_len < len && base[base_len] != '.') base_len++;
+
+  // 5. Reject reserved DOS device names (case-insensitive)
+  // CON, PRN, AUX, NUL, COM1-COM9, LPT1-LPT9
+  if (base_len == 3) {
+    if (_strnicmp(base, "CON", 3) == 0 ||
+        _strnicmp(base, "PRN", 3) == 0 ||
+        _strnicmp(base, "AUX", 3) == 0 ||
+        _strnicmp(base, "NUL", 3) == 0) {
+        return 1;
+    }
+  } else if (base_len == 4) {
+    if ((_strnicmp(base, "COM", 3) == 0 || _strnicmp(base, "LPT", 3) == 0) &&
+      (base[3] >= '1' && base[3] <= '9')) return 1;
+  }
+  return 0; // Valid filename
+}

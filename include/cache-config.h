@@ -15,6 +15,7 @@ typedef struct {
 	char*	serverName;
 	char* uploadRoutes;
 	uint64_t maxUploadSize;
+  DWORD timeout_s;
 	LONG maxThreads;
 } config_t;
 

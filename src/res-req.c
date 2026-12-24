@@ -134,6 +134,8 @@ static int hex2int(char c) {
 
 const char* interpretCode(http_resp_code_t code) {
 	switch(code) {
+    case CLIENT_ERROR:        return "client error";
+
 		case OK: 								  return "Ok";
 		case CREATED: 					  return "Created";
 		case NO_CONTENT:				  return "No Content";
@@ -322,9 +324,6 @@ char* resp_header(http_resp_code_t code, const char* mime, const char* data, siz
 	static _locale_t c_loc = NULL;
 	if (!c_loc) c_loc = _create_locale(LC_TIME, "C");
 
-	char* resp = (char*) malloc(1024 + dlen);
-	if (!resp) return NULL;
-
 	struct tm gmt;
 	char date[32] = {0};
 	time_t now = time(NULL);
@@ -334,28 +333,40 @@ char* resp_header(http_resp_code_t code, const char* mime, const char* data, siz
 		date[0] = '\0';
 	}
 	
+  char *resp = NULL;
 	const char* codestr = interpretCode(code);
+  size_t len = strlen("HTTP/1.1  \r\n") + 3 + strlen(codestr)
+             + strlen("Date: \r\n") + strlen(date)
+             + strlen(options)
+             + strlen("Cache-Control: no-cache\r\n\r\n");
 
 	if (code == NOT_MODIFIED || code == NO_CONTENT) {
-		snprintf(resp, 1024, 
-			"HTTP/1.1 %d %s\r\n"
-			"Date: %s\r\n"
-			"%s"
+    resp = (char*) malloc(len + 1);
+    if (!resp) return NULL;
+		snprintf(resp, len, 
+			"HTTP/1.1 %d %s\r\nDate: %s\r\n%s"
 			"Cache-Control: no-cache\r\n\r\n",
 			code, codestr, date, options
 		);
 	} else {
-		snprintf(resp, 1024 + dlen - 1, 
-			"HTTP/1.1 %d %s\r\n"
-			"Date: %s\r\n"
+    len += strlen("Content-Type: ; charset=utf-8\r\n") + strlen(mime)
+         + strlen("Content-Length: \r\n") + 20
+         + strlen("Server: \r\n") + strlen(config->serverName)
+         + strlen("Connection: keep-alive\r\n")
+         + strlen("Keep-Alive: timeout=, max=1\r\n") + 10
+         + dlen;
+
+    resp = (char*) malloc(len + 1);
+    if (!resp) return NULL;
+		snprintf(resp, len, 
+			"HTTP/1.1 %d %s\r\nDate: %s\r\n"
 			"Content-Type: %s; charset=utf-8\r\n"
-			"Content-Length: %lld\r\n"
-			"Server: %s\r\n"
-			"%s"
-			"Cache-Control: no-cache\r\n\r\n"
-			"%s",
-			code, codestr, date, mime, dlen,
-			config->serverName, options, data ? data : ""
+			"Content-Length: %lld\r\nServer: %s\r\n"
+			"%sConnection: keep-alive\r\n"
+      "Keep-Alive: timeout=%ld, max=1\r\n"
+      "Cache-Control: no-cache\r\n\r\n%s",
+			code, codestr, date, mime, dlen, config->serverName,
+      options, config->timeout_s, data ? data : ""
 		);
 	}
 	return resp;

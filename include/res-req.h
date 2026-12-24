@@ -3,6 +3,9 @@
 #include <stdint.h>
 #include <cache-config.h>
 
+#include <windows.h>
+#include <http_mime.h>
+
 #define key_host "host:"
 #define key_accept "accept:"
 #define key_referer "referer:"
