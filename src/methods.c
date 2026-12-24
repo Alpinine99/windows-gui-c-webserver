@@ -192,7 +192,7 @@ __return_get:
 http_resp_code_t httpDelete(const worker_params_t* info, const req_header_t* header, const config_t* config) {
   char *fullpath = NULL;
   const char *status = NULL;
-  char options[512] = {'\0'};
+  char options[256] = {'\0'};
   http_resp_code_t code = NO_CONTENT;
 
   char *path = decodeUri(header->path);
@@ -224,8 +224,27 @@ http_resp_code_t httpDelete(const worker_params_t* info, const req_header_t* hea
     goto __return_del;
   }
 
+  // check if exists
+  struct __stat64 st;
+  if (_stat64(fullpath, &st) != 0) {
+    // file doesn't exist
+    code = NOT_FOUND;
+  } else if ((st.st_mode & _S_IFMT) == _S_IFDIR) {
+    // file is a directory
+    code = CONFLICT;
+    status = "Conflict: target is a directory";
+  } else {
+    // safe to delete
+    if (!DeleteFileA(fullpath)) {
+      DWORD err = GetLastError();
+      if (err == ERROR_SHARING_VIOLATION || err == ERROR_ACCESS_DENIED) code = FORBIDDEN;
+      else code = SERVER_ERROR;
+    }
+  }
+
 __return_del:
   if (!status) status = interpretCode(code);
+  snprintf(options+strlen(options), sizeof(options)-1, "Connection: close\r\n");
   char *resp = resp_header(code, MIME_plain, status, strlen(status), config, options);
   send(info->sock, resp, strlen(resp), 0);	
   free(resp);
