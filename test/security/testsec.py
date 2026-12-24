@@ -283,3 +283,17 @@ with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         print(data.decode("utf-8"), flush=True, end="")
 
     print("\n")
+
+
+# put escape
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+    barner("escape put test")
+    s.connect(server)
+    page = "<h1>You have been pawned mate</h1>"
+    s.sendall(f"PUT /uploads/../pawned.html HTTP/1.1\r\nContent-Length: {len(page)}\r\nHost: localhost:8080\r\n\r\n{page}".encode("utf-8"))
+    while True:
+        data = s.recv(1024)
+        if len(data) <= 0: break
+        print(data.decode("utf-8"), flush=True, end="")
+
+    print("\n")

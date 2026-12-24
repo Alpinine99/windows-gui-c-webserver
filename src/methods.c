@@ -189,6 +189,52 @@ __return_get:
   return code;
 }
 
+http_resp_code_t httpDelete(const worker_params_t* info, const req_header_t* header, const config_t* config) {
+  char *fullpath = NULL;
+  const char *status = NULL;
+  char options[512] = {'\0'};
+  http_resp_code_t code = NO_CONTENT;
+
+  char *path = decodeUri(header->path);
+  if (!path) {
+    code = BAD_REQUEST;
+  } else if (path[strlen(path)-1] == '/') {
+    // trailing slashes on put validation
+    code = BAD_REQUEST;
+    status = "Bad Request: trailing slash in DELETE";
+  } else if (!(fullpath = resolveSafePath(path, config))) {
+    code = BAD_REQUEST;
+    status = "Bad Request: invalid filename";
+  }
+  if (code == BAD_REQUEST) goto __return_del;
+
+  char* route = strdup(path);
+  char* secondSlash = strchr(route+1, '/');
+  if (secondSlash) secondSlash[0] = '\0';
+
+  int allowed = putAllowed(config, route);
+  if (route) free(route);
+  // check if allowed
+  if (allowed != 0)  {
+    code = METHOD_NOT_ALLOWED;
+    char *methods;
+    allowedMethods(config, path, &methods);
+    snprintf(options, sizeof(options)-1, "Allow: %s\r\n", methods);
+    free(methods);
+    goto __return_del;
+  }
+
+__return_del:
+  if (!status) status = interpretCode(code);
+  char *resp = resp_header(code, MIME_plain, status, strlen(status), config, options);
+  send(info->sock, resp, strlen(resp), 0);	
+  free(resp);
+
+	if (fullpath) free(fullpath);
+	if (path) free(path);
+  return code;
+}
+
 http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header, const config_t* config) {
   char *fullpath = NULL;
   const char *status = NULL;
@@ -421,7 +467,7 @@ void allowedMethods(const config_t* config, const char *route, char** methods) {
 }
 
 int putAllowed(const config_t* config, const char* target) {
-  if (!target) return 1;
+  if (!target || target[0] != '/') return 1;
   char* routes = strdup(config->uploadRoutes);
   char* route = strrchr(routes, ',');
   // loops over /media,/uploads,/data kinda of structure and return 0 on match with target

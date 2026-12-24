@@ -37,7 +37,8 @@ char* resolveSafePath(const char* path, const config_t* config) {
 	}
 	// resolve for path length
 	int n = snprintf(combined, MAX_PATH, "%s\\%s", root, path+1);
-	if (n < 0 || (size_t)n >= MAX_PATH) return NULL;
+	if (n < 0 || (size_t) n >= MAX_PATH) return NULL;
+
 	// resolve ../ and ./
 	if (_fullpath(target, combined, MAX_PATH) == NULL) return NULL;
 	// check file in safe root path caseinsitive

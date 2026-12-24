@@ -89,7 +89,11 @@ http_resp_code_t server(const worker_params_t* info, const req_header_t* header,
 		goto __return_serve;
   }
 
-  // handle head
+  // handle delete
+	if (strcasecmp(header->method, "DELETE") == 0) {
+    code = httpDelete(info, header, config);
+    goto __return_serve;
+  }
 
 __return_serve:
   char logBuf[128] = {0};

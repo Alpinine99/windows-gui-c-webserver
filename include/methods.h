@@ -17,3 +17,4 @@ void allowedMethods(const config_t* config, const char *route, char** methods);
 http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header, const config_t* config);
 http_resp_code_t httpHeadGet(const worker_params_t* info, const req_header_t* header, const config_t* config);
 http_resp_code_t httpOptions(const worker_params_t* info, const req_header_t* header, const config_t* config);
+http_resp_code_t httpDelete(const worker_params_t* info, const req_header_t* header, const config_t* config);
