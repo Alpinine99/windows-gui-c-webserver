@@ -22,9 +22,11 @@
 #endif
 
 
-int putAllowed(const config_t* config, const char* target);
 int validFilename(const char* fname);
+int putAllowed(const config_t* config, const char* target);
+int getTempFile(const char *fullpath, const worker_params_t* info, char *out);
 http_resp_code_t writeFile2Socket(SOCKET client, const char* header, const char* fullpath, uint64_t start, uint64_t end);
+http_resp_code_t readFile2Disk(SOCKET client, const req_header_t* header, const char* tmpFile, uint64_t start, uint64_t contentLength);
 
 
 http_resp_code_t httpOptions(const worker_params_t* info, const req_header_t* header, const config_t* config) {
@@ -192,10 +194,7 @@ http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header
   char *path = decodeUri(header->path);
   if (!path) {
     code = BAD_REQUEST;
-    goto __return_put;
-  }
-
-  if (putAllowed(config, path) == 0) {
+  } else if (putAllowed(config, path) == 0) {
     // file name validation
     code = BAD_REQUEST;
     status = "Bad Request: filename required";
@@ -207,10 +206,7 @@ http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header
     code = BAD_REQUEST;
     status = "Bad Request: invalid filename";
   }
-
-  if (code == BAD_REQUEST) {
-    goto __return_put;
-  }
+  if (code == BAD_REQUEST) goto __return_put;
 
   char* route = strdup(path);
   char* secondSlash = strchr(route+1, '/');
@@ -240,10 +236,7 @@ http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header
     status = "Conflict: target is a directory";
   }
   if (folderpath) free(folderpath);
-
-  if (code == CONFLICT) {
-    goto __return_put;
-  }
+  if (code == CONFLICT) goto __return_put;
 
   // missing content length
   uint64_t contentLength;
@@ -269,87 +262,56 @@ http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header
   if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFREG) code = NO_CONTENT;
   else code = CREATED;
 
-  // open file for writing
-  errno = 0;
-  FILE *target = fopen(fullpath, "wb");
-  if (!target) {
-permission_issues:
-    // handle file permission failures
-    if (errno == EACCES || errno == ERROR_SHARING_VIOLATION || errno == ERROR_ACCESS_DENIED) {
-      code = FORBIDDEN;
-      status = "Forbidden: target locked";
-    } else code = SERVER_ERROR;
-    goto __return_put;
-  }
-  fclose(target);
-
-  // tmp file for write
-  char tmpFile[MAX_PATH] = {0};
-  snprintf(tmpFile, sizeof(tmpFile)-1, "%s.tmp.%lu.%lu", fullpath,
-      (unsigned long) GetCurrentThreadId(), 
-      (unsigned long) InterlockedIncrement(info->g_tmp_seq)
-  );
-
-  target = fopen(tmpFile, "wb");
-  if (!target) {
+  // read to disk
+  char tmp[MAX_PATH] = {0};
+  if (getTempFile(fullpath, info, tmp) != 0) {
     code = SERVER_ERROR;
   } else {
-    if (header->partialDataLen == 0 || fwrite(header->partialData, 1, header->partialDataLen, target) == (size_t) header->partialDataLen) {
-      ssize_t n;
-      uint64_t written = header->partialDataLen, chunkSize = 1024 * 32; // use 32kb
-      char* chunk = (char*) malloc(chunkSize);
-      if (!chunk) {
+    // write to disk
+    http_resp_code_t rcode = readFile2Disk(info->sock, header, tmp, 0, contentLength);
+    code = (rcode == CREATED) ? code : rcode;
+    // move file
+    if (_stat64(tmp, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFREG) {
+      if (!MoveFileExA(tmp, fullpath, MOVEFILE_REPLACE_EXISTING)) {
         code = SERVER_ERROR;
-      } else {
-        while (written < contentLength) {
-          uint64_t r = ((contentLength - written) > chunkSize) ? chunkSize : contentLength - written;
-          if ((n = recv(info->sock, chunk, r, 0)) <= 0) {
-            if (n < 0) code = CLIENT_ERROR;
-            else code = SERVER_ERROR;
-            break;
-          }
-          if (fwrite(chunk, 1, n, target) != (size_t) n) {
-            code = SERVER_ERROR;
-            break;
-          }
-          written += n;
-        }
-        free(chunk);
+        DeleteFileA(tmp);
       }
     }
-    if (fflush(target) != 0) code = SERVER_ERROR;
-    fclose(target);
 
-    // move file
-    if (!MoveFileExA(tmpFile, fullpath, MOVEFILE_REPLACE_EXISTING)) {
-      DeleteFileA(tmpFile);
-      goto permission_issues;
+    // reply to socket
+    if (code == NO_CONTENT || code == CREATED) {
+      _stat64(fullpath, &st);
+      file_validator_t validator = genValidator(st);
+      snprintf(options, sizeof(options),
+        "ETag: %s\r\n"
+        "Last-Modified: %s\r\n",
+        validator.etag, validator.last_mod
+      );
+      if (code == CREATED)
+        snprintf(options+strlen(options), sizeof(options)-1, "Location: %s\r\n", path);
     }
-  }
-
-  // reply to socket
-  if (code == NO_CONTENT || code == CREATED) {
-    _stat64(fullpath, &st);
-    file_validator_t validator = genValidator(st);
-    snprintf(options, sizeof(options),
-      "ETag: %s\r\n"
-      "Last-Modified: %s\r\n",
-      validator.etag, validator.last_mod
-    );
-    if (code == CREATED)
-      snprintf(options+strlen(options), sizeof(options)-1, "Location: %s\r\n", path);
-  } else if (code == SERVER_ERROR && errno == ENOSPC) {
-    // handle file write issues
-    code = INSUFFICIENT_STORAGE;
-    status = "Insufficient Storage";
   }
 
 __return_put:
 	if (code != CLIENT_ERROR) {
+    // write issues
+    if (code == SERVER_ERROR) {
+      if (errno == ENOSPC) {
+        code = INSUFFICIENT_STORAGE;
+        status = "Insufficient Storage";
+      } else if (errno == EACCES || errno == ERROR_SHARING_VIOLATION || errno == ERROR_ACCESS_DENIED) {
+        code = FORBIDDEN;
+        status = "Forbidden: target locked";
+      } else {
+        status = interpretCode(code);
+        code = SERVER_ERROR;
+      }
+    }
+
     if (code != NO_CONTENT && code != CREATED)
       snprintf(options+strlen(options), sizeof(options)-1, "Connection: close\r\n");
-    if (!status) status = interpretCode(code);
 
+    if (!status) status = interpretCode(code);
 		char *resp = resp_header(code, MIME_plain, status, strlen(status), config, options);
 		send(info->sock, resp, strlen(resp), 0);	
     free(resp);
@@ -357,6 +319,51 @@ __return_put:
 
 	if (fullpath) free(fullpath);
 	if (path) free(path);
+  return code;
+}
+
+int getTempFile(const char *fullpath, const worker_params_t* info, char *out) {
+  if (!out) return 1;
+
+  // tmp file for write
+  snprintf(out, MAX_PATH-1, "%s.tmp.%lu.%lu", fullpath,
+      (unsigned long) GetCurrentThreadId(), 
+      (unsigned long) InterlockedIncrement(info->g_tmp_seq)
+  );
+  return 0;
+}
+
+http_resp_code_t readFile2Disk(SOCKET client, const req_header_t* header, const char* tmpFile, uint64_t start, uint64_t contentLength) {
+  http_resp_code_t code = CREATED;
+
+  FILE *target = fopen(tmpFile, "wb");
+  if (!target) return SERVER_ERROR;
+  _fseeki64(target, (__int64) start, SEEK_SET);
+
+  if (header->partialDataLen == 0 || fwrite(header->partialData, 1, header->partialDataLen, target) == (size_t) header->partialDataLen) {
+    ssize_t n;
+    uint64_t written = header->partialDataLen, chunkSize = 1024 * 32; // use 32kb
+    char* chunk = (char*) malloc(chunkSize);
+    if (!chunk) {
+      code = SERVER_ERROR;
+    } else {
+      while (written < contentLength) {
+        uint64_t r = ((contentLength - written) > chunkSize) ? chunkSize : contentLength - written;
+        if ((n = recv(client, chunk, r, 0)) <= 0) {
+          if (n < 0) code = CLIENT_ERROR;
+          else code = SERVER_ERROR;
+          break;
+        }
+        if (fwrite(chunk, 1, n, target) != (size_t) n) {
+          code = SERVER_ERROR; break;
+        }
+        written += n;
+      }
+      free(chunk);
+    }
+    if (fflush(target) != 0) code = SERVER_ERROR;
+  }
+  fclose(target);
   return code;
 }
 

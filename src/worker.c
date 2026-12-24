@@ -1,14 +1,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 #include <ws2tcpip.h>
-
-#include <stdint.h>
 
 #include <defs.h>
 #include <formatter.h>
-#include <http_mime.h>
 
 #include <worker.h>
 #include <methods.h>
