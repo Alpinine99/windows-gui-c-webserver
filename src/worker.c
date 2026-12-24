@@ -84,8 +84,8 @@ http_resp_code_t server(const worker_params_t* info, const req_header_t* header,
   }
 
   // handle get
-	if (strcasecmp(header->method, "GET") == 0) {
-    code = httpGet(info, header, config);
+	if (strcasecmp(header->method, "GET") == 0 || strcasecmp(header->method, "HEAD") == 0) {
+    code = httpHeadGet(info, header, config);
 		goto __return_serve;
   }
 

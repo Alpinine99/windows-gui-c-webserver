@@ -50,18 +50,18 @@ http_resp_code_t httpOptions(const worker_params_t* info, const req_header_t* he
   return code;
 }
 
-http_resp_code_t httpGet(const worker_params_t* info, const req_header_t* header, const config_t* config) {
+http_resp_code_t httpHeadGet(const worker_params_t* info, const req_header_t* header, const config_t* config) {
 	// decode url
   int connHandled = 0;
   http_resp_code_t code = OK;
-	char* path = decodeUri(header->path);
+	char *fullpath = NULL, *path = decodeUri(header->path);
 	if (!path) {
 		code = BAD_REQUEST;
 		goto __return_get;
 	}
 
 	// check if authorised
-	char *fullpath = resolveSafePath(path, config);
+	fullpath = resolveSafePath(path, config);
 	if (!fullpath) {
 		code = UNAUTHORISED;
 		goto __return_get;
@@ -167,16 +167,20 @@ http_resp_code_t httpGet(const worker_params_t* info, const req_header_t* header
 
   const char *mime = getMime(fullpath);
   char *resp = resp_header(code, mime, NULL, end - start, config, options);
-  http_resp_code_t rcode = writeFile2Socket(info->sock, resp, fullpath, start, end);
+  if (strcasecmp(header->method, "HEAD") == 0) {
+		send(info->sock, resp, strlen(resp), 0);	
+    connHandled = 1;
+  } else {
+    http_resp_code_t rcode = writeFile2Socket(info->sock, resp, fullpath, start, end);
+    if (rcode == OK) connHandled = 1;
+    else code = rcode;
+  }
   free(resp);
-
-  if (rcode == OK) connHandled = 1;
-  else code = rcode;
 
 __return_get:
 	if (code != CLIENT_ERROR && connHandled == 0) {
-    const char* status = interpretCode(code);
-		char *resp = resp_header(code, MIME_plain, status, strlen(status), config, options);
+    const char* status = (strcasecmp(header->method, "HEAD") == 0) ? NULL : interpretCode(code);
+		char *resp = resp_header(code, MIME_plain, status, status ? strlen(status) : 0, config, options);
 		send(info->sock, resp, strlen(resp), 0);	
     free(resp);
 	}
