@@ -350,39 +350,31 @@ char* resp_header(http_resp_code_t code, const char* mime, const char* data, siz
 	
   char *resp = NULL;
 	const char* codestr = interpretCode(code);
-  size_t len = strlen("HTTP/1.1  \r\n") + 3 + strlen(codestr)
-             + strlen("Date: \r\n") + strlen(date)
-             + strlen(options)
-             + strlen("Cache-Control: no-cache\r\n\r\n");
 
 	if (code == NOT_MODIFIED || code == NO_CONTENT) {
-    resp = (char*) malloc(len + 1);
-    if (!resp) return NULL;
-		snprintf(resp, len, 
-			"HTTP/1.1 %d %s\r\nDate: %s\r\n%s"
-			"Cache-Control: no-cache\r\n\r\n",
-			code, codestr, date, options
-		);
-	} else {
-    len += strlen("Content-Type: ; charset=utf-8\r\n") + strlen(mime)
-         + strlen("Content-Length: \r\n") + 20
-         + strlen("Server: \r\n") + strlen(config->serverName)
-         + strlen("Connection: keep-alive\r\n")
-         + strlen("Keep-Alive: timeout=, max=1\r\n") + 10
-         + dlen;
+    const char *fmt = 
+			"HTTP/1.1 %d %s\r\n"  "Date: %s\r\n"
+      "%s"  "Cache-Control: no-cache\r\n\r\n";
 
-    resp = (char*) malloc(len + 1);
-    if (!resp) return NULL;
-		snprintf(resp, len, 
-			"HTTP/1.1 %d %s\r\nDate: %s\r\n"
-			"Content-Type: %s; charset=utf-8\r\n"
-			"Content-Length: %lld\r\nServer: %s\r\n"
-			"%sConnection: keep-alive\r\n"
-      "Keep-Alive: timeout=%ld, max=1\r\n"
-      "Cache-Control: no-cache\r\n\r\n%s",
-			code, codestr, date, mime, dlen, config->serverName,
-      options, config->timeout_s, data ? data : ""
-		);
+    // return character lenth including '\0'
+		int len = snprintf(NULL, 0, fmt, code, codestr, date, options);
+    if (len < 0) return NULL;
+
+    // malloc exact len
+    if (!(resp = (char*) malloc(len + 1))) return NULL;
+		snprintf(resp, len + 1, fmt, code, codestr, date, options);
+	} else {
+    const char *fmt =
+			"HTTP/1.1 %d %s\r\n"  "Date: %s\r\n"  "Content-Type: %s; charset=utf-8\r\n"
+      "Content-Length: %lld\r\n"  "Server: %s\r\n"  "%s"  "Connection: keep-alive\r\n"
+      "Keep-Alive: timeout=%ld, max=1\r\n"  "Cache-Control: no-cache\r\n\r\n"  "%s";
+
+    // get exact len
+		int len = snprintf(NULL, 0, fmt, code, codestr, date, mime, dlen, config->serverName, options, config->timeout_s, data ? data : "");
+    if (len < 0) return NULL;
+
+    if (!(resp = (char*) malloc(len + 1))) return NULL;
+		snprintf(resp, len + 1, fmt, code, codestr, date, mime, dlen, config->serverName, options, config->timeout_s, data ? data : "");
 	}
 	return resp;
 }

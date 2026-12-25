@@ -339,6 +339,11 @@ http_resp_code_t httpPatPut(const worker_params_t* info, const req_header_t* hea
     }
     // handle ifNoneMatch
     if (header->ifNoneMatch) {
+      file_validator_t validator = genValidator(st);
+      if (strcmp(header->ifNoneMatch, "*") == 0 || strcmp(header->ifNoneMatch, validator.etag) == 0) {
+        code = PRECONDITION_FAILED;
+        goto __return_put;
+      }
     }
     if (!header->contentType || stricmp(header->contentType, MIME_octet) != 0) {
       code = UNSUPPORTED_MEDIA;
