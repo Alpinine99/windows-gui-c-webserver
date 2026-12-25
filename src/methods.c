@@ -276,7 +276,7 @@ __return_del:
   return code;
 }
 
-http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header, const config_t* config) {
+http_resp_code_t httpPatPut(const worker_params_t* info, const req_header_t* header, const config_t* config) {
   const char *status = NULL;
   char options[512] = {'\0'};
   http_resp_code_t code = NO_CONTENT;
@@ -292,7 +292,7 @@ http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header
   } else if (decoded[strlen(decoded)-1] == '/') {
     // trailing slashes on put validation
     code = BAD_REQUEST;
-    status = "Bad Request: trailing slash in PUT";
+    status = "Bad Request: trailing slash";
   } else if (!(fullpath = resolveSafePath(decoded, config)) || validFilename(decoded) != 0) {
     code = BAD_REQUEST;
     status = "Bad Request: invalid filename";
@@ -325,7 +325,76 @@ http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header
     goto __return_put;
   }
 
+  // tmp file
+  char tmp[MAX_PATH] = {0};
+  getTempFile(fullpath, info, tmp);
+
+  // handle patch
   struct __stat64 st = {0};
+  uint64_t contentLength = 0, start = 0;
+  if (stricmp(header->method, "PATCH") == 0) {
+    if (_stat64(fullpath, &st) != 0 || !((st.st_mode & _S_IFMT) == _S_IFREG)) {
+      code = NOT_FOUND;
+      goto __return_put;
+    }
+    // handle ifNoneMatch
+    if (header->ifNoneMatch) {
+    }
+    if (!header->contentType || stricmp(header->contentType, MIME_octet) != 0) {
+      code = UNSUPPORTED_MEDIA;
+      snprintf(options, sizeof(options)-1, "Accept-Patch: " MIME_octet "\r\n");
+      goto __return_put;
+    }
+    if (!header->contentRange || !header->contentLength) {
+      code = BAD_REQUEST;
+      status = "Content-Range & Content-Length required";
+      goto __return_put;
+    }
+    if (parseU64(header->contentLength, &contentLength) != 0) {
+      code = BAD_REQUEST;
+      status = "invalid Content-Length";
+      goto __return_put;
+    }
+    // parse 'bytes 0-4/11'
+    uint64_t end, range, fsize;
+    char *rangeS = strdup(header->contentRange + strlen("bytes ")), *ctx;
+    char *startS = strtok_s(rangeS, "-", &ctx);
+    char *endS = strtok_s(NULL, "/", &ctx);
+    char *fsizeS = strtok_s(NULL, "/", &ctx);
+    if (parseU64(startS, &start) != 0 || parseU64(endS, &end) != 0 ||
+        parseU64(fsizeS, &fsize) != 0 || end >= fsize || start >= end) {
+      if (rangeS) free(rangeS);
+      code = BAD_REQUEST;
+      status = "invalid Content-Range";
+      goto __return_put;
+    }
+    if (rangeS) free(rangeS);
+
+    if (fsize != (uint64_t) st.st_size) {
+      code = OUT_OF_RANGE;
+      snprintf(options, sizeof(options)-1, "Content-Range: bytes */%lld\r\n", st.st_size);
+      goto __return_put;
+    }
+
+    range = (end - start) + 1;
+    if (range != contentLength) {
+      code = BAD_REQUEST;
+      status = "Content-Length does not match range";
+      goto __return_put;
+    }
+
+    // copy to tmp for editing
+    if (!CopyFileA(fullpath, tmp, TRUE)) {
+      DWORD err = GetLastError();
+      if (err == ERROR_SHARING_VIOLATION || err == ERROR_ACCESS_DENIED) {
+        code = FORBIDDEN;
+        status = "Forbidden: target locked";
+      } code = SERVER_ERROR;
+      goto __return_put;
+    }
+    goto write2file;
+  }
+
   char* folderpath = strdup(fullpath);
   char* lastSlash = strrchr(folderpath, '\\');
   lastSlash[0] = '\0';
@@ -340,7 +409,6 @@ http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header
   if (code == CONFLICT) goto __return_put;
 
   // missing content length
-  uint64_t contentLength;
   if (!header->contentLength) {
     code = LENGTH_REQUIRED;
     status = "Length Required";
@@ -363,10 +431,9 @@ http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header
   if (_stat64(fullpath, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFREG) code = NO_CONTENT;
   else code = CREATED;
 
+write2file:
   // write to disk
-  char tmp[MAX_PATH] = {0};
-  getTempFile(fullpath, info, tmp);
-  http_resp_code_t rcode = readFile2Disk(info->sock, header, tmp, 0, contentLength);
+  http_resp_code_t rcode = readFile2Disk(info->sock, header, tmp, start, contentLength);
   code = (rcode == CREATED) ? code : rcode;
 
   // move file
@@ -435,9 +502,15 @@ void getTempFile(const char *fullpath, const worker_params_t* info, char *out) {
 http_resp_code_t readFile2Disk(SOCKET client, const req_header_t* header, const char* tmpFile, uint64_t start, uint64_t contentLength) {
   http_resp_code_t code = CREATED;
 
-  FILE *target = fopen(tmpFile, "wb");
+  FILE *target = NULL;
+  struct __stat64 st;
+  if (_stat64(tmpFile, &st) == 0) {
+    // patching a file
+    code = NO_CONTENT;
+    target = fopen(tmpFile, "r+b");
+    _fseeki64(target, (__int64) start, SEEK_SET);
+  } else target = fopen(tmpFile, "wb");
   if (!target) return SERVER_ERROR;
-  _fseeki64(target, (__int64) start, SEEK_SET);
 
   if (header->partialDataLen == 0 || fwrite(header->partialData, 1, header->partialDataLen, target) == (size_t) header->partialDataLen) {
     ssize_t n;

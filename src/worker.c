@@ -67,8 +67,8 @@ cleanup:
 http_resp_code_t server(const worker_params_t* info, const req_header_t* header, const config_t* config) {
   http_resp_code_t code = OK;
   // handle put
-	if (strcasecmp(header->method, "PUT") == 0) {
-    code = httpPut(info, header, config);
+	if (strcasecmp(header->method, "PUT") == 0 || strcasecmp(header->method, "PATCH") == 0) {
+    code = httpPatPut(info, header, config);
 		goto __return_serve;
   }
 
@@ -94,6 +94,9 @@ http_resp_code_t server(const worker_params_t* info, const req_header_t* header,
     code = httpDelete(info, header, config);
     goto __return_serve;
   }
+
+  // handle patch
+
 
 __return_serve:
   char logBuf[128] = {0};

@@ -159,6 +159,7 @@ const char* interpretCode(http_resp_code_t code) {
 		case PRECONDITION_FAILED: return "Precondition Failed";
 		case LENGTH_REQUIRED:     return "Length Required";
 		case CONTENT_TOO_LARGE:   return "Content Too Large";
+		case UNSUPPORTED_MEDIA:   return "Unsupported Media Type";
 		case OUT_OF_RANGE:			  return "Range Not Satisfiable";
     case INSUFFICIENT_STORAGE:return "Insufficient Storage";
 
@@ -185,6 +186,7 @@ char* formatHeader(const req_header_t* header) {
 		"[ACCESS-CONTROL-REQUEST-METHOD] %s\r\n"
 		"[ACCESS-CONTROL-REQUEST-HEADERS] %s\r\n"
 		"[CONTENT-LENGTH] %s\r\n"
+		"[CONTENT-RANGE] %s\r\n"
 		"[CONTENT-TYPE] %s\r\n"
 		"[USER-AGENT] %s\r\n"
 		"[OPTIONS] %s\r\n"
@@ -193,7 +195,8 @@ char* formatHeader(const req_header_t* header) {
 		header->method, header->path, header->version, header->host, header->accept,
 		header->referer, header->range, header->ifNoneMatch, header->ifModifiedSince,
     header->origin, header->ACRMethod, header->ACRHeaders, header->contentLength,
-    header->contentType, header->userAgent, header->options, header->partialData
+    header->contentRange, header->contentType, header->userAgent, header->options,
+    header->partialData
 	);
 	return buf;
 }
@@ -231,6 +234,7 @@ req_header_t* parseHeader(const char* _reqBuf, int bufLength) {
 	header->ACRHeaders			= NULL;
 
 	header->contentLength		= NULL;
+	header->contentRange		= NULL;
 	header->contentType 		= NULL;
 
 	header->options					= NULL;
@@ -299,6 +303,10 @@ req_header_t* parseHeader(const char* _reqBuf, int bufLength) {
 			tok += strlen(key_content_length);
 			cln = cleanSpace(tok);
 			header->contentLength = cln ? strdup(cln) : NULL;
+		} else if (strncasecmp(tok, key_content_range, strlen(key_content_range)) == 0) {
+			tok += strlen(key_content_range);
+			cln = cleanSpace(tok);
+			header->contentRange = cln ? strdup(cln) : NULL;
 		} else if (strncasecmp(tok, key_content_type, strlen(key_content_type)) == 0) {
 			tok += strlen(key_content_type);
 			cln = cleanSpace(tok);

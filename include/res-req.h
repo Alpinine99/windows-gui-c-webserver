@@ -16,8 +16,9 @@
 #define key_origin "Origin:"
 #define key_access_control_request_method	"Access-Control-Request-Method:"
 #define key_access_control_request_headers "Access-Control-Request-Headers:"
-#define key_content_length "Content-Length:"
 #define key_content_type "Content-Type:"
+#define key_content_range "Content-Range:"
+#define key_content_length "Content-Length:"
 
 
 typedef enum {
@@ -39,6 +40,7 @@ typedef enum {
 	LENGTH_REQUIRED    		= 411,
 	PRECONDITION_FAILED		= 412,
 	CONTENT_TOO_LARGE 		= 413,
+	UNSUPPORTED_MEDIA 		= 415,
 	OUT_OF_RANGE					= 416,
 
 	SERVER_ERROR 					= 500,
@@ -64,8 +66,9 @@ typedef struct {
 	char* ACRMethod;
 	char* ACRHeaders;
 
-  char* contentLength;
   char* contentType;
+  char* contentRange;
+  char* contentLength;
 
 	char* options;
 
