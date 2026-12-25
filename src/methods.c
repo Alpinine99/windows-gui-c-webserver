@@ -29,30 +29,7 @@ http_resp_code_t writeFile2Socket(SOCKET client, const char* header, const char*
 http_resp_code_t readFile2Disk(SOCKET client, const req_header_t* header, const char* tmpFile, uint64_t start, uint64_t contentLength);
 
 
-http_resp_code_t httpOptions(const worker_params_t* info, const req_header_t* header, const config_t* config) {
-  // TODO: resolve route and reply with a valid response
-
-  char *methods;
-  if (strcmp(header->path, "*") == 0) allowedMethods(NULL, NULL, &methods);
-  else allowedMethods(config, header->path, &methods);
-
-  char options[512] = {0};
-  snprintf(options, sizeof(options)-1, "Allow: %s\r\nContent-Length: 0\r\n", methods);
-  if (header->origin && header->ACRMethod && header->ACRHeaders) {
-    snprintf(options+strlen(options), sizeof(options)-strlen(options)-1,
-      "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: %s\r\n"
-      "Access-Control-Allow-Headers: If-None-Match, If-Modified-Since, Content-Type\r\n"
-      "Access-Control-Max-Age: 86400\r\n", methods
-    );
-  }
-  http_resp_code_t code = NO_CONTENT;
-  char *resp = resp_header(code, NULL, NULL, 0, NULL, options);
-  send(info->sock, resp, strlen(resp), 0);
-  free(resp); free(methods);
-  return code;
-}
-
-http_resp_code_t httpHeadGet(const worker_params_t* info, const req_header_t* header, const config_t* config) {
+http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t* header, const config_t* config) {
 	// decode url
   int connHandled = 0;
   http_resp_code_t code = OK;
@@ -86,8 +63,27 @@ http_resp_code_t httpHeadGet(const worker_params_t* info, const req_header_t* he
 	// check if file is present
 	if (_stat64(fullpath, &st) != 0 || !((st.st_mode & _S_IFMT) == _S_IFREG)) {
 		code = NOT_FOUND;
-		goto __return_get;
 	}
+
+  // handle options
+  if (strcasecmp(header->method, "OPTIONS") == 0) {
+    if (code == NOT_FOUND && putAllowed(config, path) != 0) goto __return_get;
+    code = NO_CONTENT;
+    char *methods;
+    allowedMethods(config, header->path, &methods);
+    snprintf(options, sizeof(options)-1, "Allow: %s\r\nContent-Length: 0\r\n", methods);
+    if (header->origin && header->ACRMethod && header->ACRHeaders) {
+      snprintf(options+strlen(options), sizeof(options)-strlen(options)-1,
+        "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: %s\r\n"
+        "Access-Control-Allow-Headers: If-None-Match, If-Modified-Since, Content-Type\r\n"
+        "Access-Control-Max-Age: 86400\r\n", methods
+      );
+    }
+    if (methods) free(methods);
+    goto __return_get;
+  }
+
+  if (code == NOT_FOUND) goto __return_get;
 
 	// handle not modified
 	file_validator_t validator = genValidator(st);
@@ -184,7 +180,7 @@ http_resp_code_t httpHeadGet(const worker_params_t* info, const req_header_t* he
 
 __return_get:
 	if (code != CLIENT_ERROR && connHandled == 0) {
-    const char* status = (strcasecmp(header->method, "HEAD") == 0) ? NULL : interpretCode(code);
+    const char* status = (strcasecmp(header->method, "HEAD") == 0 || code == NO_CONTENT) ? NULL : interpretCode(code);
 		char *resp = resp_header(code, MIME_plain, status, status ? strlen(status) : 0, config, options);
 		send(info->sock, resp, strlen(resp), 0);	
     free(resp);
@@ -251,8 +247,10 @@ http_resp_code_t httpDelete(const worker_params_t* info, const req_header_t* hea
     // safe to delete
     if (!DeleteFileA(fullpath)) {
       DWORD err = GetLastError();
-      if (err == ERROR_SHARING_VIOLATION || err == ERROR_ACCESS_DENIED) code = FORBIDDEN;
-      else code = SERVER_ERROR;
+      if (err == ERROR_SHARING_VIOLATION || err == ERROR_ACCESS_DENIED) {
+        code = FORBIDDEN;
+        status = "Forbidden: target locked";
+      } else code = SERVER_ERROR;
     }
   }
 
@@ -492,10 +490,6 @@ http_resp_code_t writeFile2Socket(SOCKET client, const char* header, const char*
   return code;
 }
 
-const char* allMethods() {
-  return "GET, HEAD, OPTIONS, PUT, DELETE, PATCH, POST, TRACE, CONNECT, QUERY";
-}
-
 void allowedMethods(const config_t* config, const char *route, char** methods) {
   size_t len = 64, slen = 0;
   *methods = (char*) malloc(len + 1);
@@ -503,11 +497,11 @@ void allowedMethods(const config_t* config, const char *route, char** methods) {
     snprintf(*methods, len, "PUT, PATCH, DELETE, ");
     slen = strlen(*methods);
   }
-
   snprintf(*methods+slen, len-slen, "GET, OPTIONS, HEAD");
 }
 
 char *resolveRoute(const char* route) {
+  if (strcmp(route, "/") == 0) return strdup("/");
 	char pwd[MAX_PATH] = {0}, routedir[MAX_PATH] = {0};
 	// ensure route starts with '/'
 	if (!route || route[0] != '/') return NULL;

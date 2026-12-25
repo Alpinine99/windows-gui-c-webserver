@@ -46,16 +46,11 @@ unsigned __stdcall worker(void* a) {
     } else {
       const char* e = "Not Implemented";
       code = NOT_IMPLEMENTED;
-      // is a valid method
-      const char *httpMethods = allMethods();
-      if (strstr(httpMethods, header->method) == 0) {
-        e = "Method Not Allowed";
-        code = METHOD_NOT_ALLOWED;
-      }
       snprintf(logBuf, sizeof(logBuf)-1, "%s %s %d %s", header->method, header->path, code, e);
       PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(param, logBuf));
       resp = resp_header(code, MIME_plain, e, strlen(e), config, "");
       if (resp) send(client, resp, strlen(resp), 0);
+      if (resp) free(resp);
 		}
 
 		if (header) free(header);
@@ -79,13 +74,18 @@ http_resp_code_t server(const worker_params_t* info, const req_header_t* header,
 
 	// handle OPTIONS
 	if (strcasecmp(header->method, "OPTIONS") == 0) {
-    code = httpOptions(info, header, config);
+    req_header_t *cheader = (req_header_t*) malloc(sizeof(req_header_t));
+    memcpy(cheader, header, sizeof(req_header_t));
+    if (strcmp(cheader->path, "*") == 0)
+      cheader->path = "/";
+    code = httpHeadOptGet(info, cheader, config);
+    free(cheader);
 		goto __return_serve;
   }
 
   // handle get
 	if (strcasecmp(header->method, "GET") == 0 || strcasecmp(header->method, "HEAD") == 0) {
-    code = httpHeadGet(info, header, config);
+    code = httpHeadOptGet(info, header, config);
 		goto __return_serve;
   }
 
