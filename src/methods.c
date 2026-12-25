@@ -244,6 +244,17 @@ http_resp_code_t httpDelete(const worker_params_t* info, const req_header_t* hea
     code = CONFLICT;
     status = "Conflict: target is a directory";
   } else {
+    // If-None-Match
+    if (header->ifNoneMatch) {
+      if (strcmp(header->ifNoneMatch, "*") != 0) {
+        file_validator_t validator = genValidator(st);
+        if (strcmp(header->ifNoneMatch, validator.etag) == 0) {
+          code = PRECONDITION_FAILED;
+          goto __return_del;
+        }
+      }
+    }
+
     // safe to delete
     if (!DeleteFileA(fullpath)) {
       DWORD err = GetLastError();
