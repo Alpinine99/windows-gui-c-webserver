@@ -82,7 +82,6 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
     if (methods) free(methods);
     goto __return_get;
   }
-
   if (code == NOT_FOUND) goto __return_get;
 
 	// handle not modified
