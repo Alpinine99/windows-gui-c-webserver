@@ -6,3 +6,4 @@ site/*
 .vscode/*
 debug.log
 *__pycache__*
+*.venv*

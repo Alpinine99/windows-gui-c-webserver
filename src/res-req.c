@@ -123,6 +123,12 @@ char* decodeUri(const char* uri) {
 		}
 	}
 	decoded[pos] = '\0';
+
+  // resolve ../ ./
+  char path[MAX_PATH] = {0};
+  if (_fullpath(path, decoded, MAX_PATH) == NULL) {
+  }
+
 	return decoded;
 }
 

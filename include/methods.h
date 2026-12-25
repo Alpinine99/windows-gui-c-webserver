@@ -11,6 +11,7 @@ typedef struct {
 
 
 const char* allMethods();
+char *resolveRoute(const char* route);
 int gmt2time64(const char *str, __time64_t *tout);
 file_validator_t genValidator(struct __stat64 st);
 void allowedMethods(const config_t* config, const char *route, char** methods);

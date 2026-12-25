@@ -30,6 +30,8 @@ http_resp_code_t readFile2Disk(SOCKET client, const req_header_t* header, const 
 
 
 http_resp_code_t httpOptions(const worker_params_t* info, const req_header_t* header, const config_t* config) {
+  // TODO: resolve route and reply with a valid response
+
   char *methods;
   if (strcmp(header->path, "*") == 0) allowedMethods(NULL, NULL, &methods);
   else allowedMethods(config, header->path, &methods);
@@ -54,11 +56,15 @@ http_resp_code_t httpHeadGet(const worker_params_t* info, const req_header_t* he
 	// decode url
   int connHandled = 0;
   http_resp_code_t code = OK;
-	char *fullpath = NULL, *path = decodeUri(header->path);
-	if (!path) {
+  char options[512] = {'\0'};
+	char *fullpath = NULL, *path = NULL;
+  char *decoded = decodeUri(header->path);
+	if (!decoded) {
 		code = BAD_REQUEST;
 		goto __return_get;
 	}
+  path = resolveRoute(decoded);
+  free(decoded);
 
 	// check if authorised
 	fullpath = resolveSafePath(path, config);
@@ -104,7 +110,6 @@ http_resp_code_t httpHeadGet(const worker_params_t* info, const req_header_t* he
 		if (gmt2time64(header->ifModifiedSince, &clientMtime) == 0 && clientMtime >= st.st_mtime) code = NOT_MODIFIED;
 	}
 
-  char options[512] = {'\0'};
 	if (code == NOT_MODIFIED) {
 		snprintf(options, sizeof(options),
 			"ETag: %s\r\n"
@@ -190,33 +195,42 @@ __return_get:
 }
 
 http_resp_code_t httpDelete(const worker_params_t* info, const req_header_t* header, const config_t* config) {
-  char *fullpath = NULL;
   const char *status = NULL;
   char options[256] = {'\0'};
   http_resp_code_t code = NO_CONTENT;
 
-  char *path = decodeUri(header->path);
-  if (!path) {
+  char *fullpath = NULL, *path = NULL;
+  char *decoded = decodeUri(header->path);
+  if (!decoded) {
     code = BAD_REQUEST;
-  } else if (path[strlen(path)-1] == '/') {
+  } else if (decoded[strlen(decoded)-1] == '/') {
     // trailing slashes on put validation
     code = BAD_REQUEST;
     status = "Bad Request: trailing slash in DELETE";
-  } else if (!(fullpath = resolveSafePath(path, config))) {
+  } else if (!(fullpath = resolveSafePath(decoded, config))) {
     code = BAD_REQUEST;
     status = "Bad Request: invalid filename";
   }
-  if (code == BAD_REQUEST) goto __return_del;
+  if (code == BAD_REQUEST) {
+    if (decoded) free(decoded);
+    goto __return_del;
+  }
+  path = resolveRoute(decoded);
+  if (decoded) free(decoded);
 
-  char* route = strdup(path);
-  char* secondSlash = strchr(route+1, '/');
-  if (secondSlash) secondSlash[0] = '\0';
-
-  int allowed = putAllowed(config, route);
-  if (route) free(route);
-  // check if allowed
-  if (allowed != 0)  {
+  if (!path) {
     code = METHOD_NOT_ALLOWED;
+  } else {
+    char* route = strdup(path);
+    char* secondSlash = strchr(route+1, '/');
+    if (secondSlash) secondSlash[0] = '\0';
+    if (putAllowed(config, route) != 0)
+      code = METHOD_NOT_ALLOWED;
+    if (route) free(route);
+  }
+
+  // check if allowed
+  if (code == METHOD_NOT_ALLOWED)  {
     char *methods;
     allowedMethods(config, path, &methods);
     snprintf(options, sizeof(options)-1, "Allow: %s\r\n", methods);
@@ -255,37 +269,47 @@ __return_del:
 }
 
 http_resp_code_t httpPut(const worker_params_t* info, const req_header_t* header, const config_t* config) {
-  char *fullpath = NULL;
   const char *status = NULL;
   char options[512] = {'\0'};
   http_resp_code_t code = NO_CONTENT;
 
-  char *path = decodeUri(header->path);
-  if (!path) {
+  char *fullpath = NULL, *path = NULL;
+  char *decoded = decodeUri(header->path);
+  if (!decoded) {
     code = BAD_REQUEST;
-  } else if (putAllowed(config, path) == 0) {
+  } else if (putAllowed(config, decoded) == 0) {
     // file name validation
     code = BAD_REQUEST;
     status = "Bad Request: filename required";
-  } else if (path[strlen(path)-1] == '/') {
+  } else if (decoded[strlen(decoded)-1] == '/') {
     // trailing slashes on put validation
     code = BAD_REQUEST;
     status = "Bad Request: trailing slash in PUT";
-  } else if (!(fullpath = resolveSafePath(path, config)) || validFilename(path) != 0) {
+  } else if (!(fullpath = resolveSafePath(decoded, config)) || validFilename(decoded) != 0) {
     code = BAD_REQUEST;
     status = "Bad Request: invalid filename";
   }
-  if (code == BAD_REQUEST) goto __return_put;
+  if (code == BAD_REQUEST) {
+    if (decoded) free(decoded);
+    goto __return_put;
+  }
+  path = resolveRoute(decoded);
+  if (decoded) free(decoded);
 
-  char* route = strdup(path);
-  char* secondSlash = strchr(route+1, '/');
-  if (secondSlash) secondSlash[0] = '\0';
-
-  int allowed = putAllowed(config, route);
-  if (route) free(route);
-  // check if allowed
-  if (allowed != 0)  {
+  if (!path) {
     code = METHOD_NOT_ALLOWED;
+  } else {
+    char* route = strdup(path);
+    char* secondSlash = strchr(route+1, '/');
+    if (secondSlash) secondSlash[0] = '\0';
+
+    if (putAllowed(config, route) != 0)
+      code = METHOD_NOT_ALLOWED;
+    if (route) free(route);
+  }
+
+  // check if allowed
+  if (code == METHOD_NOT_ALLOWED)  {
     char *methods;
     allowedMethods(config, path, &methods);
     snprintf(options, sizeof(options)-1, "Allow: %s\r\n", methods);
@@ -481,6 +505,41 @@ void allowedMethods(const config_t* config, const char *route, char** methods) {
   }
 
   snprintf(*methods+slen, len-slen, "GET, OPTIONS, HEAD");
+}
+
+char *resolveRoute(const char* route) {
+	char pwd[MAX_PATH] = {0}, routedir[MAX_PATH] = {0};
+	// ensure route starts with '/'
+	if (!route || route[0] != '/') return NULL;
+	// reject alternative data stream "/index.html::$DATA"
+	if (strchr(route, ':') != NULL) return NULL;
+
+	// absolute path
+	if (_fullpath(pwd, ".", MAX_PATH) == NULL) return NULL;
+	// remove trailing '\\'
+	size_t rootLen = strlen(pwd);
+	if (rootLen > 3 && pwd[rootLen-1] == '\\') {
+		pwd[rootLen-1] = '\0'; rootLen--;
+	}
+
+	// resolve ../ and ./
+	if (_fullpath(routedir, route+1, MAX_PATH) == NULL) return NULL;
+	// check file in safe root path caseinsitive
+	if (_strnicmp(pwd, routedir, rootLen) != 0) return NULL;
+	// prevent sibling-directory bypass "C:\www" and target is "C:\www-secret"
+	if (routedir[rootLen] != '\0' && routedir[rootLen] != '\\') return NULL;
+
+  // minus pwd
+  char *relroute = strdup(routedir+rootLen);
+
+  // replace '\\' with '/'
+  char *bslash = strchr(relroute, '\\');
+  while (bslash) {
+    bslash[0] = '/';
+    bslash = strchr(relroute, '\\');
+  }
+
+	return relroute;
 }
 
 int putAllowed(const config_t* config, const char* target) {
