@@ -36,12 +36,14 @@ typedef enum {
 	FORBIDDEN 						= 403,
 	NOT_FOUND 						= 404,
 	METHOD_NOT_ALLOWED 		= 405,
+  REQUEST_TIMEOUT       = 408,
 	CONFLICT           		= 409,
 	LENGTH_REQUIRED    		= 411,
 	PRECONDITION_FAILED		= 412,
 	CONTENT_TOO_LARGE 		= 413,
 	UNSUPPORTED_MEDIA 		= 415,
 	OUT_OF_RANGE					= 416,
+  HEADER_TOO_LONG       = 431,
 
 	SERVER_ERROR 					= 500,
 	NOT_IMPLEMENTED 			= 501,
@@ -87,4 +89,4 @@ const char* interpretCode(http_resp_code_t code);
 const char* getMime(const char* path);
 
 char* resp_header(http_resp_code_t code, const char* mime, const char* data, size_t dlen, const config_t* config, const char options[]);
-req_header_t* parseHeader(const char* _reqBuf, int bufLength);
+http_resp_code_t readHeader(SOCKET sock, const config_t* config, req_header_t** reqheader);

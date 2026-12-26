@@ -15,25 +15,18 @@ http_resp_code_t server(const worker_params_t* info, const req_header_t* header,
 
 unsigned __stdcall worker(void* a) {
 	worker_params_t* param = (worker_params_t*) a;
-	SOCKET client = param->sock;
 	const config_t* config = param->config;
+	SOCKET client = param->sock;
+
 	// handle request
-	int n;
-	http_resp_code_t code = METHOD_NOT_ALLOWED;
-	char* resp = NULL;
-	char reqBuf[1024] = {0};
+  req_header_t *header;
 	char logBuf[128] = {0};
-	if ((n = recv(client, reqBuf, sizeof(reqBuf), 0)) <= 0) {
-		if (n == 0) snprintf(logBuf, sizeof(logBuf)-1, "recv: client disconnected");
-		else snprintf(logBuf, sizeof(logBuf)-1, "recv error code: %d", WSAGetLastError());
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning(logBuf));
+  http_resp_code_t code = readHeader(client, config, &header);
+  if (code != OK) {
+    // error reading header
+    snprintf(logBuf, sizeof(logBuf)-1, "ERR incomplete %d %s", code, interpretCode(code));
+    PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(param, logBuf));
 	} else {
-		// header parsing
-		req_header_t* header = parseHeader(reqBuf, n);
-		if (!header) {
-			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning("failed to interpret headers"));
-			goto cleanup;
-		}
 #if NDEBUG != 1
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)formatHeader(header));
 #endif
@@ -44,20 +37,22 @@ unsigned __stdcall worker(void* a) {
     if (strstr(methods, header->method)) {
       server(param, header, config);
     } else {
-      const char* e = "Not Implemented";
       code = NOT_IMPLEMENTED;
+      const char* e = "Not Implemented";
       snprintf(logBuf, sizeof(logBuf)-1, "%s %s %d %s", header->method, header->path, code, e);
       PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(param, logBuf));
-      resp = resp_header(code, MIME_plain, e, strlen(e), config, "");
-      if (resp) send(client, resp, strlen(resp), 0);
-      if (resp) free(resp);
+
+      char *resp = resp_header(code, MIME_plain, e, strlen(e), config, NULL);
+      if (resp) {
+        send(client, resp, strlen(resp), 0);
+        free(resp);
+      }
 		}
 
 		if (header) free(header);
     if (methods) free(methods);
 	}
 
-cleanup:
 	InterlockedDecrement(param->threadCount);
 	closesocket(client);
 	free(param);
@@ -94,9 +89,6 @@ http_resp_code_t server(const worker_params_t* info, const req_header_t* header,
     code = httpDelete(info, header, config);
     goto __return_serve;
   }
-
-  // handle patch
-
 
 __return_serve:
   char logBuf[128] = {0};

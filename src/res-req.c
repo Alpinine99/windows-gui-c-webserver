@@ -8,8 +8,10 @@
 
 #include <windows.h>
 
+#include <defs.h>
 #include <res-req.h>
 #include <http_mime.h>
+#include <cache-config.h>
 
 #ifndef _UCRT
 #error "This source requires the windows UCRT runtime (compile with MSYS2 ucrt64 or MSVC)"
@@ -155,6 +157,7 @@ const char* interpretCode(http_resp_code_t code) {
 		case FORBIDDEN: 			  	return "Forbidden";
 		case NOT_FOUND: 				  return "File Not Found";
 		case METHOD_NOT_ALLOWED:  return "Method Not Allowed";
+		case REQUEST_TIMEOUT:     return "Request Timeout";
 		case CONFLICT:            return "Conflict";
 		case PRECONDITION_FAILED: return "Precondition Failed";
 		case LENGTH_REQUIRED:     return "Length Required";
@@ -162,6 +165,7 @@ const char* interpretCode(http_resp_code_t code) {
 		case UNSUPPORTED_MEDIA:   return "Unsupported Media Type";
 		case OUT_OF_RANGE:			  return "Range Not Satisfiable";
     case INSUFFICIENT_STORAGE:return "Insufficient Storage";
+    case HEADER_TOO_LONG:     return "Request Header Fields Too Large";
 
 		case NOT_IMPLEMENTED: 	  return "Not Implemented";
 		case SERVER_ERROR: 
@@ -173,24 +177,13 @@ char* formatHeader(const req_header_t* header) {
 	char* buf = (char*) malloc(1024 + 512);
 	snprintf(buf, 1024 + 511, 
 		"---------- header ----------\r\n"
-		"[METHOD] %s\r\n"
-		"[PATH] %s\r\n"
-		"[VERSION] %s\r\n"
-		"[HOST] %s\r\n"
-		"[ACCEPT] %s\r\n"
-		"[REFERRER] %s\r\n"
-		"[RANGE] %s\r\n"
-		"[IF-NONE-MATCH] %s\r\n"
-		"[IF-MODIFIED-SINCE] %s\r\n"
-		"[ORIGIN] %s\r\n"
-		"[ACCESS-CONTROL-REQUEST-METHOD] %s\r\n"
-		"[ACCESS-CONTROL-REQUEST-HEADERS] %s\r\n"
-		"[CONTENT-LENGTH] %s\r\n"
-		"[CONTENT-RANGE] %s\r\n"
-		"[CONTENT-TYPE] %s\r\n"
-		"[USER-AGENT] %s\r\n"
-		"[OPTIONS] %s\r\n"
-		"[PARTIAL-DATA] %s\r\n"
+		"[METHOD] %s\r\n" "[PATH] %s\r\n" "[VERSION] %s\r\n" "[HOST] %s\r\n"
+    "[ACCEPT] %s\r\n" "[REFERRER] %s\r\n" "[RANGE] %s\r\n"
+    "[IF-NONE-MATCH] %s\r\n" "[IF-MODIFIED-SINCE] %s\r\n"
+		"[ORIGIN] %s\r\n" "[ACCESS-CONTROL-REQUEST-METHOD] %s\r\n"
+    "[ACCESS-CONTROL-REQUEST-HEADERS] %s\r\n" "[CONTENT-LENGTH] %s\r\n"
+    "[CONTENT-RANGE] %s\r\n" "[CONTENT-TYPE] %s\r\n" "[USER-AGENT] %s\r\n"
+		"[OPTIONS] %s\r\n" "[PARTIAL-DATA] %s\r\n"
 		"----------------------------\r\n",
 		header->method, header->path, header->version, header->host, header->accept,
 		header->referer, header->range, header->ifNoneMatch, header->ifModifiedSince,
@@ -211,45 +204,84 @@ char* cleanSpace(char* s) {
 	return s;
 }
 
-req_header_t* parseHeader(const char* _reqBuf, int bufLength) {
-  char *reqBuf = (char*) malloc(bufLength);
-	if (!reqBuf || !_reqBuf) return NULL;
-  memcpy(reqBuf, _reqBuf, bufLength);
-	req_header_t* header = (req_header_t*) malloc(sizeof(req_header_t));
-	header->method					= NULL;
-	header->path						= NULL;
-	header->version					= NULL;
+http_resp_code_t readHeader(SOCKET sock, const config_t* config, req_header_t** reqheader) {
+  http_resp_code_t code = OK;
+  char *reqBuf = NULL;
+  *reqheader = (req_header_t*) malloc(sizeof(req_header_t));
+  req_header_t *header = *reqheader;
+	if (!header) {
+    code = SERVER_ERROR;
+    goto __reply_error;
+  }
 
-	header->accept					= NULL;
-	header->host						= NULL;
-	header->referer					= NULL;
-	header->userAgent				= NULL;
-	header->range						= NULL;
+  reqBuf = (char*) malloc(MAX_HEADER_LEN + 1);
+  if (!reqBuf) {
+    code = SERVER_ERROR;
+    goto __reply_error;
+  }
 
-	header->ifNoneMatch			= NULL;
-	header->ifModifiedSince	= NULL;
+  // NULL initialize the header
+	header->method           = NULL; header->path         = NULL; header->version       = NULL;
+	header->accept           = NULL; header->host         = NULL; header->referer       = NULL;
+	header->userAgent        = NULL; header->range        = NULL; header->ifNoneMatch   = NULL;
+  header->ifModifiedSince  = NULL; header->origin       = NULL; header->ACRMethod     = NULL;
+  header->ACRHeaders       = NULL; header->contentType  = NULL; header->contentRange  = NULL;
+  header->contentLength    = NULL; header->options      = NULL; header->partialData   = NULL;
+  header->partialDataLen   = 0;
 
-	header->origin					= NULL;
-	header->ACRMethod				= NULL;
-	header->ACRHeaders			= NULL;
+  // read from socket
+  ssize_t n, foundEnd = 0;
+  uint64_t read = 0;
 
-	header->contentLength		= NULL;
-	header->contentRange		= NULL;
-	header->contentType 		= NULL;
+  while (read < MAX_HEADER_LEN) {
+    uint64_t r = ((MAX_HEADER_LEN - read) > 512) ? 512 : (MAX_HEADER_LEN - read);
+    if ((n = recv(sock, reqBuf + read, (int) r, 0)) < 0) {
+      // recv timeout
+      code = REQUEST_TIMEOUT;
+      goto __reply_error;
+    } else if (n == 0) {
+      // client disconnected cleanly
+      code = CLIENT_ERROR;
+      goto __reply_error;
+    } else {
+      read += (uint64_t) n;
+      reqBuf[read] = '\0';
 
-	header->options					= NULL;
-  header->partialData     = NULL;
-  header->partialDataLen  = 0;
+      // complete headers
+      if (strstr(reqBuf, "\r\n\r\n")) {
+        foundEnd = 1; break;
+      }
+    }
+  }
+
+  if (!foundEnd) {
+    code = HEADER_TOO_LONG;
+__reply_error:
+    if (code != CLIENT_ERROR) {
+      // log error to socket
+      const char *e = interpretCode(code);
+      char *resp = resp_header(code, MIME_plain, e, strlen(e), config, NULL);
+      if (resp) {
+        send(sock, resp, strlen(resp), 0);
+        free(resp);
+      }
+    }
+
+    if (reqBuf) free(reqBuf);
+    if (*reqheader) free(*reqheader);
+    return code;
+  }
 
   char *data = strstr(reqBuf, "\r\n\r\n");
-  if (data) {
-    data[0] = '\0';
-    uint64_t dlen = bufLength - strlen(reqBuf) - strlen("\r\n\r\n");
-    header->partialData = (char*) malloc(dlen);
-    if (header->partialData) {
-      memcpy(header->partialData, data + strlen("\r\n\r\n"), dlen);
-      header->partialDataLen = dlen;
-    }
+  data[0] = '\0';
+  uint64_t dlen = read - strlen(reqBuf) - strlen("\r\n\r\n");
+  header->partialData = (char*) malloc(dlen);
+  if (header->partialData) {
+    memcpy(header->partialData, data + strlen("\r\n\r\n"), dlen);
+    header->partialDataLen = dlen;
+  } else {
+    code = SERVER_ERROR;
+    goto __reply_error;
   }
 	
 	const char *del = "\r\n";
@@ -332,7 +364,7 @@ req_header_t* parseHeader(const char* _reqBuf, int bufLength) {
 	free(method_path_version);
   free(reqBuf);
 
-	return header;
+	return code;
 }
 
 char* resp_header(http_resp_code_t code, const char* mime, const char* data, size_t dlen, const config_t* config, const char options[]) {
@@ -365,16 +397,19 @@ char* resp_header(http_resp_code_t code, const char* mime, const char* data, siz
 		snprintf(resp, len + 1, fmt, code, codestr, date, options);
 	} else {
     const char *fmt =
-			"HTTP/1.1 %d %s\r\n"  "Date: %s\r\n"  "Content-Type: %s; charset=utf-8\r\n"
-      "Content-Length: %lld\r\n"  "Server: %s\r\n"  "%s"  "Connection: keep-alive\r\n"
-      "Keep-Alive: timeout=%ld, max=1\r\n"  "Cache-Control: no-cache\r\n\r\n"  "%s";
+			"HTTP/1.1 %d %s\r\n"  "Date: %s\r\n"  "Content-Type: %s; charset=utf-8\r\n" "Content-Length: %lld\r\n"
+      "Server: %s\r\n"  "%s"  "Connection: close\r\n" "Cache-Control: no-cache\r\n\r\n"  "%s";
 
     // get exact len
-		int len = snprintf(NULL, 0, fmt, code, codestr, date, mime, dlen, config->serverName, options, config->timeout_s, data ? data : "");
+		int len = snprintf(
+      NULL, 0, fmt, code, codestr, date, mime, dlen, config->serverName, options ? options : "", data ? data : ""
+    );
     if (len < 0) return NULL;
 
     if (!(resp = (char*) malloc(len + 1))) return NULL;
-		snprintf(resp, len + 1, fmt, code, codestr, date, mime, dlen, config->serverName, options, config->timeout_s, data ? data : "");
+		snprintf(
+      resp, len + 1, fmt, code, codestr, date, mime, dlen, config->serverName, options ? options : "", data ? data : ""
+    );
 	}
 	return resp;
 }

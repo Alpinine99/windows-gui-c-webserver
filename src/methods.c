@@ -106,7 +106,7 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
 	}
 
 	if (code == NOT_MODIFIED) {
-		snprintf(options, sizeof(options),
+		snprintf(options, sizeof(options)-1,
 			"ETag: %s\r\n"
 			"Last-Modified: %s\r\n",
 			validator.etag, validator.last_mod
@@ -115,7 +115,7 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
 	}
 
 	// enter default header options
-	snprintf(options, sizeof(options),
+	snprintf(options, sizeof(options)-1,
 		"ETag: %s\r\n"
 		"Last-Modified: %s\r\n"
 		"Accept-Ranges: bytes\r\n",
@@ -266,7 +266,6 @@ http_resp_code_t httpDelete(const worker_params_t* info, const req_header_t* hea
 
 __return_del:
   if (!status) status = interpretCode(code);
-  snprintf(options+strlen(options), sizeof(options)-1, "Connection: close\r\n");
   char *resp = resp_header(code, MIME_plain, status, strlen(status), config, options);
   send(info->sock, resp, strlen(resp), 0);	
   free(resp);
@@ -482,9 +481,6 @@ __return_put:
       }
     }
 
-    if (code != NO_CONTENT && code != CREATED)
-      snprintf(options+strlen(options), sizeof(options)-1, "Connection: close\r\n");
-
     if (!status) status = interpretCode(code);
 		char *resp = resp_header(code, MIME_plain, status, strlen(status), config, options);
 		send(info->sock, resp, strlen(resp), 0);	
@@ -521,14 +517,13 @@ http_resp_code_t readFile2Disk(SOCKET client, const req_header_t* header, const 
     ssize_t n;
     uint64_t written = header->partialDataLen, chunkSize = 1024 * 32; // use 32kb
     char* chunk = (char*) malloc(chunkSize);
-    if (!chunk) {
-      code = SERVER_ERROR;
-    } else {
+    if (!chunk) code = SERVER_ERROR;
+    else {
       while (written < contentLength) {
         uint64_t r = ((contentLength - written) > chunkSize) ? chunkSize : contentLength - written;
         if ((n = recv(client, chunk, r, 0)) <= 0) {
-          if (n < 0) code = CLIENT_ERROR;
-          else code = SERVER_ERROR;
+          if (n < 0) code = REQUEST_TIMEOUT;
+          else code = CLIENT_ERROR;
           break;
         }
         if (fwrite(chunk, 1, n, target) != (size_t) n) {
@@ -538,7 +533,7 @@ http_resp_code_t readFile2Disk(SOCKET client, const req_header_t* header, const 
       }
       free(chunk);
     }
-    if (fflush(target) != 0) code = SERVER_ERROR;
+    if (fflush(target) != 0 && !(code == CLIENT_ERROR || code == REQUEST_TIMEOUT)) code = SERVER_ERROR;
   }
   fclose(target);
   return code;
