@@ -94,7 +94,7 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 			// create multiline ro edit
 			hConsoleEdit = CreateWindowExA(
 				WS_EX_CLIENTEDGE, "EDIT", "", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
-				pad, pad, width-(pad*2)-60, height-(pad*2)-40, hwnd, (HMENU) IDC_CONSOLE_OUTPUT, hInst, NULL
+				WIN_PADDING, WIN_PADDING, width-(WIN_PADDING*2)-60, height-(WIN_PADDING*2)-40, hwnd, (HMENU) IDC_CONSOLE_OUTPUT, hInst, NULL
 			);
 
 			// increase default text limit
@@ -106,7 +106,7 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 		case WM_SIZE: {
 			int w = LOWORD(lp), h = HIWORD(lp);
-			MoveWindow(hConsoleEdit, pad, pad, w-(pad*2), h-(pad*2), TRUE);
+			MoveWindow(hConsoleEdit, WIN_PADDING, WIN_PADDING, w-(WIN_PADDING*2), h-(WIN_PADDING*2), TRUE);
 			AppCache *cache = (AppCache*) malloc(sizeof(AppCache));
 			if (cache) {
 				loadCache(cache);

@@ -1,0 +1,82 @@
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  font-family: system-ui, sans-serif;
+  color: #1f2937;
+  background: #f3f6fb;
+}
+
+.card {
+  width: min(90%, 420px);
+  padding: 48px 32px;
+  text-align: center;
+  background: white;
+  border-radius: 20px;
+  box-shadow: 0 16px 50px #17255418;
+  animation: appear 600ms ease-out both;
+}
+
+.code {
+  margin: 0;
+  color: #4f46e5;
+  font-size: clamp(5rem, 22vw, 8rem);
+  line-height: 1;
+  animation: float 3s ease-in-out infinite;
+}
+
+h1 {
+  margin: 20px 0 8px;
+  font-size: 1.6rem;
+}
+
+p {
+  margin: 0 0 26px;
+  color: #64748b;
+  line-height: 1.6;
+}
+
+a {
+  display: inline-block;
+  padding: 12px 20px;
+  color: white;
+  text-decoration: none;
+  background: #4f46e5;
+  border-radius: 10px;
+  transition: transform 180ms, background 180ms;
+}
+
+a:hover {
+  background: #4338ca;
+  transform: translateY(-2px);
+}
+
+@keyframes float {
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

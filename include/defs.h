@@ -8,7 +8,7 @@
 
 #define inititial_pos_x               10
 #define inititial_pos_y               10
-#define pad                           5
+#define WIN_PADDING                   5
 #define WIN_WIDTH                     720
 #define WIN_HEIGHT                    480
 #define WIN_FONT                      "Consolas"
@@ -24,10 +24,10 @@
 #define DEFAULT_PORT                  6200
 #define DEFAULT_BIND_ADDRESS          "127.0.0.1"
 #define DEFAULT_SERVER_NAME           "local-file-server"
-#define DEFAULT_SERVE_PATH            ".\\site"
+#define DEFAULT_SERVE_PATH            "www"
 #define DEFAULT_MAX_UPLOAD_SIZE       "10M"		// 10M, 10G, 10K
 #define DEFAULT_UPLOAD_ROUTES         "/uploads,/media" // comma separated relative to DEFAULT_SERVE_PATH
-#define DEFAULT_ERROR_PAGE_TEMPLATE   "error.html"
+#define DEFAULT_ERROR_PAGE_TEMPLATE   DEFAULT_SERVE_PATH"\\error.html"
 #define DEFAULT_MAX_THREADS           4
 #define DEFAULT_SOCK_TIMEOUT_S        5
 

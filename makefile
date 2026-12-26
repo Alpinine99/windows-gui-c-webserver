@@ -6,6 +6,7 @@ LD_FLAGS := -mwindows -lws2_32 -fuse-ld=lld
 SOURCES := $(wildcard src/*.c)
 OBJECTS := $(SOURCES:src/%.c=build/%.o)
 TARGET	:= build/winwebs
+RESOURCES := build/resources.res
 
 NDEBUG := 1
 
@@ -18,11 +19,14 @@ debug: CC_FLAGS += -g -O0
 debug: NDEBUG = 0
 debug: clean all
 
-$(TARGET): $(OBJECTS)
+$(TARGET): $(OBJECTS)  $(RESOURCES)
 	$(CC) -o $@ $^ $(LD_FLAGS)
 
 build/%.o: src/%.c | build
 	$(CC) -c -o $@ $< $(CC_FLAGS)
+
+$(RESOURCES): res\resource.rc | build
+	windres $< -O coff -o $@
 
 build:
 	mkdir $@
