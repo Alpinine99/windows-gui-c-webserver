@@ -1,57 +1,58 @@
 #pragma once
 
-#define NAME                      "winwebs"
-#define CACHEFILE                 NAME".cache"
-#define CONFIGFILE                NAME".conf"
+#define NAME                          "winwebs"
+#define CACHEFILE                     NAME".cache"
+#define CONFIGFILE                    NAME".conf"
 
-#define inititial_pos_x           10
-#define inititial_pos_y           10
-#define pad                       5
-#define WIN_WIDTH                 720
-#define WIN_HEIGHT                480
-#define WIN_FONT                  "Consolas"
+#define inititial_pos_x               10
+#define inititial_pos_y               10
+#define pad                           5
+#define WIN_WIDTH                     720
+#define WIN_HEIGHT                    480
+#define WIN_FONT                      "Consolas"
 
-#define WIN_BG_COLOR              RGB(10, 10, 15)
-#define WIN_FG_COLOR              RGB(238, 237, 240)
+#define WIN_BG_COLOR                  RGB(10, 10, 15)
+#define WIN_FG_COLOR                  RGB(238, 237, 240)
 
-#define WM_APP_MSG_LINE           (WM_APP + 1)
-#define WM_START_APP              (WM_APP + 2)
-#define WM_APP_RUNTIME_ERROR      (WM_APP + 3)
+#define WM_APP_MSG_LINE               (WM_APP + 1)
+#define WM_START_APP                  (WM_APP + 2)
+#define WM_APP_RUNTIME_ERROR          (WM_APP + 3)
 
 // default configs
-#define DEFAULT_PORT              6200
-#define DEFAULT_BIND_ADDRESS      "127.0.0.1"
-#define DEFAULT_SERVER_NAME       "local-file-server"
-#define DEFAULT_SERVE_PATH        ".\\site"
-#define DEFAULT_MAX_UPLOAD_SIZE   "10M"		// 10M, 10G, 10K
-#define DEFAULT_UPLOAD_ROUTES     "/uploads,/media" // comma separated relative to DEFAULT_SERVE_PATH
-#define DEFAULT_MAX_THREADS       4
-#define DEFAULT_SOCK_TIMEOUT_S    5
+#define DEFAULT_PORT                  6200
+#define DEFAULT_BIND_ADDRESS          "127.0.0.1"
+#define DEFAULT_SERVER_NAME           "local-file-server"
+#define DEFAULT_SERVE_PATH            ".\\site"
+#define DEFAULT_MAX_UPLOAD_SIZE       "10M"		// 10M, 10G, 10K
+#define DEFAULT_UPLOAD_ROUTES         "/uploads,/media" // comma separated relative to DEFAULT_SERVE_PATH
+#define DEFAULT_ERROR_PAGE_TEMPLATE   "error.html"
+#define DEFAULT_MAX_THREADS           4
+#define DEFAULT_SOCK_TIMEOUT_S        5
 
-#define MAX_SERVER_NAME_LEN       30
-#define MAX_THREAD_COUNT          1000
-#define MAX_HEADER_LEN            1024
+#define MAX_SERVER_NAME_LEN           30
+#define MAX_THREAD_COUNT              1000
+#define MAX_HEADER_LEN                1024
 
 // config keys
-#define KEY_PORT                  "PORT="
-#define KEY_BIND_ADDRESS          "BIND="
-#define KEY_SERVER_NAME           "NAME="
-#define KEY_PATH                  "PATH="
-#define KEY_MAX_UPLOAD_SIZE       "MAX_UPLOAD_SIZE="
-#define KEY_UPLOAD_ROUTES         "UPLOAD_ROUTES="
-#define KEY_MAX_THREADS           "MAX_THREADS="
-#define KEY_SOCKET_TIMEOUT_S      "KEEP_ALIVE="
-#define KEY_ERROR_PAGE_TEMPLATE   "ERROR_PAGE_TEMPLATE="
+#define KEY_PORT                      "PORT="
+#define KEY_BIND_ADDRESS              "BIND="
+#define KEY_SERVER_NAME               "NAME="
+#define KEY_PATH                      "PATH="
+#define KEY_MAX_UPLOAD_SIZE           "MAX_UPLOAD_SIZE="
+#define KEY_UPLOAD_ROUTES             "UPLOAD_ROUTES="
+#define KEY_MAX_THREADS               "MAX_THREADS="
+#define KEY_SOCKET_TIMEOUT_S          "KEEP_ALIVE="
+#define KEY_ERROR_PAGE_TEMPLATE       "ERROR_PAGE_TEMPLATE="
 
 // tags
-#define INFO_TAG                  "INFO  "
-#define DEBUG_TAG                 "DEBUG "
-#define ERROR_TAG                 "ERROR "
-#define WARNING_TAG               "WARN  "
+#define INFO_TAG                      "INFO  "
+#define DEBUG_TAG                     "DEBUG "
+#define ERROR_TAG                     "ERROR "
+#define WARNING_TAG                   "WARN  "
 
 //flags
-#define FLAG_HELP                 "--help"
-#define FLAG_PORT                 "--port"
-#define FLAG_BIND                 "--bind"
-#define FLAG_PATH                 "--dir"
-#define FLAG_NAME                 "--name"
+#define FLAG_HELP                     "--help"
+#define FLAG_PORT                     "--port"
+#define FLAG_BIND                     "--bind"
+#define FLAG_PATH                     "--dir"
+#define FLAG_NAME                     "--name"

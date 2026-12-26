@@ -254,6 +254,11 @@ int generateConfig(config_t* config) {
 		"\n"
 		"# Time in seconds to close stale connections\n"
 		KEY_SOCKET_TIMEOUT_S				"%d\n"
+		"\n"
+		"# This point to a html file template for error messages\n"
+		"#   Should include {ERROR} place holder for the error message\n"
+		"#   Make sure it not in site root, else will be reachable\n"
+		KEY_ERROR_PAGE_TEMPLATE				"\"" DEFAULT_ERROR_PAGE_TEMPLATE "\"\n"
 		"\n", DEFAULT_PORT, DEFAULT_MAX_THREADS, DEFAULT_SOCK_TIMEOUT_S
 	);
 	fwrite(conf, 1, strlen(conf), file);
