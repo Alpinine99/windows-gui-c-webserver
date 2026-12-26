@@ -261,9 +261,7 @@ http_resp_code_t httpDelete(const worker_params_t* info, const req_header_t* hea
 
 __return_del:
   if (!status) status = interpretCode(code);
-  char *resp = resp_header(code, MIME_plain, status, strlen(status), config, options);
-  send(info->sock, resp, strlen(resp), 0);	
-  free(resp);
+  httpReply(info, code, MIME_plain, status, strlen(status), options);
 
 	if (fullpath) free(fullpath);
 	if (path) free(path);
@@ -477,9 +475,7 @@ __return_put:
     }
 
     if (!status) status = interpretCode(code);
-		char *resp = resp_header(code, MIME_plain, status, strlen(status), config, options);
-		send(info->sock, resp, strlen(resp), 0);	
-    free(resp);
+    httpReply(info, code, MIME_plain, status, strlen(status), options);
 	}
 
 	if (fullpath) free(fullpath);

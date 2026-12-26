@@ -372,12 +372,12 @@ int httpReply(const worker_params_t *info, http_resp_code_t code, const char* mi
   int err = 0;
   size_t sent = 0, chunkSize = 512;
   while (sent < len) {
-    size_t n = ((len-sent) > chunkSize) ? chunkSize : (len-chunkSize);
+    size_t n = ((len-sent) > chunkSize) ? chunkSize : (len-sent);
     int rc = send(info->sock, resp + sent, (int) n, 0);
     if (rc <= 0) {
       err = 1; break;
     }
-    sent += n;
+    sent += (size_t) rc;
   }
 
   if (resp) free(resp);
@@ -407,11 +407,11 @@ char *resp_header(http_resp_code_t code, const char *mime, const char *status, s
       "%s"  "Cache-Control: no-cache\r\n\r\n";
 
     // return character lenth including '\0'
-		len = snprintf(NULL, 0, fmt, code, codestr, date, options) + 1;
+		len = snprintf(NULL, 0, fmt, code, codestr, date, options);
     if (len < 0) return NULL;
 
     // malloc exact len
-    if (!(resp = (char*) malloc(len))) return NULL;
+    if (!(resp = (char*) malloc(len + 1))) return NULL;
 		snprintf(resp, len + 1, fmt, code, codestr, date, options);
 	} else {
     const char *fmt =
@@ -442,7 +442,7 @@ char *resp_header(http_resp_code_t code, const char *mime, const char *status, s
     // get exact len
 		len = snprintf(
       NULL, 0, fmt, code, codestr, date, mime, dlen, config->serverName, options ? options : "", data ? data : ""
-    ) + 1;
+    );
     if (len < 0) return NULL;
 
     if (!(resp = (char*) malloc(len + 1))) return NULL;

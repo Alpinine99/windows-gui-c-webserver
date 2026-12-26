@@ -42,12 +42,7 @@ unsigned __stdcall worker(void* a) {
       const char* e = "Not Implemented";
       snprintf(logBuf, sizeof(logBuf)-1, "%s %s %d %s", header->method, header->path, code, e);
       PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(param, logBuf));
-
-      char *resp = resp_header(code, MIME_plain, e, strlen(e), config, NULL);
-      if (resp) {
-        send(client, resp, strlen(resp), 0);
-        free(resp);
-      }
+      httpReply(param, code, MIME_plain, e, strlen(e), NULL);
 		}
 
 		if (header) free(header);
