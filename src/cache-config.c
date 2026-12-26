@@ -14,7 +14,6 @@
 
 
 static int parseUploadSize(const char* s, uint64_t *out);
-static int unQuote(char** sp);
 
 int loadConfig(config_t* config) {
 	FILE *file = fopen(CONFIGFILE, "r");
@@ -195,7 +194,7 @@ invalid_config:
   return 1;
 }
 
-static int unQuote(char** sp) {
+int unQuote(char** sp) {
 	char *s = *sp;
 	size_t len = strlen(s);
 	// cleanup quotes

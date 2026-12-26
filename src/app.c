@@ -57,14 +57,13 @@ int startApp(HWND hwnd, void *arg) {
 			// get port
 			char* port = strtok(NULL, sep);
 			if (!port) {
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(FLAG_PORT ":- No port specified"));
-				return 1;
+				sprintf(status, FLAG_PORT ":- No port specified");
+        goto exit_err;
 			}
 			config->port = atoi(port);
 			if (config->port <= 0 || config->port >= 65535) {
 				snprintf(status, bufSize, FLAG_PORT ":- invalid port: '%d', port must be an integer in the range 1-65535", config->port);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto exit_err;
 			}
 			snprintf(status, bufSize, "PORT=%d", config->port);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
@@ -72,22 +71,20 @@ int startApp(HWND hwnd, void *arg) {
 			// bind address
 			char* addr = strtok(NULL, sep);
 			if (!addr) {
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(FLAG_BIND ":- No bind address specified"));
-				return 1;
+			  sprintf(status, FLAG_BIND ":- No bind address specified");
+        goto exit_err;
 			}
-			// cleanup quotes
-			if ((addr[0] == '"' && addr[strlen(addr)-1] == '"') || (addr[0] == '\'' && addr[strlen(addr)-1] == '\'')) {
-				addr++;
-				addr[strlen(addr)-1] = '\0';
-			} 
-			if (strncmp(addr, "127.0.0.1", strlen("127.0.0.1")) == 0 || strncmp(addr, "localhost", strlen("localhost")) == 0) {
-				config->address = "127.0.0.1";
-			} else if (strncmp(addr, "0.0.0.0", strlen("0.0.0.0")) == 0) { 
-				config->address = "0.0.0.0";
-			} else {
+      if (unQuote(&addr) != 0) {
+				snprintf(status, bufSize, FLAG_PATH ":- unterminated quote: '%s'", addr);
+        goto exit_err;
+      }
+
+			if (strncmp(addr, "127.0.0.1", strlen("127.0.0.1")) == 0 ||
+          strncmp(addr, "localhost", strlen("localhost")) == 0) config->address = "127.0.0.1";
+			else if (strncmp(addr, "0.0.0.0", strlen("0.0.0.0")) == 0) config->address = "0.0.0.0";
+			else {
 				snprintf(status, bufSize, FLAG_BIND ":- invalid bind address: '%s', valid addresses (localhost,127.0.0.1,0.0.0.0)", addr);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto exit_err;
 			}
 			snprintf(status, bufSize, "ADDRESS=%s", config->address);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
@@ -95,21 +92,18 @@ int startApp(HWND hwnd, void *arg) {
 			// handle path
 			char* path = strtok(NULL, sep);
 			if (!path) {
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(FLAG_PATH ":- No path specified"));
-				return 1;
+				sprintf(status, FLAG_PATH ":- No path specified");
+        goto exit_err;
 			}
-			
-			// cleanup quotes
-			if ((path[0] == '"' && path[strlen(path)-1] == '"') || (path[0] == '\'' && path[strlen(path)-1] == '\'')) {
-				path++;
-				path[strlen(path)-1] = '\0';
-			} 
+      if (unQuote(&path) != 0) {
+				snprintf(status, bufSize, FLAG_PATH ":- unterminated quote: '%s'", path);
+        goto exit_err;
+      }
 
 			struct _stat64 st;
 			if (_stat64(path, &st) != 0 || !(st.st_mode & _S_IFDIR)) {
 				snprintf(status, bufSize, FLAG_PATH ":- invalid directory specified: '%s', use . for current directory", path);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+        goto exit_err;
 			}
 			config->path = strdup(path);
 			snprintf(status, bufSize, "PATH=%s", path);
@@ -118,29 +112,23 @@ int startApp(HWND hwnd, void *arg) {
 			// handle server name
 			config->serverName = strtok(NULL, sep);
 			if (!config->serverName) {
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(FLAG_NAME ":- No name specified"));
-				return 1;
+				sprintf(status, FLAG_NAME ":- No name specified");
+        goto exit_err;
 			}
-			
-			// cleanup quotes
-			if ((config->serverName[0] == '"' && config->serverName[strlen(config->serverName)-1] == '"') || 
-					(config->serverName[0] == '\'' && config->serverName[strlen(config->serverName)-1] == '\'')
-				) {
-				config->serverName++;
-				config->serverName[strlen(config->serverName)-1] = '\0';
-			}
+      if (unQuote(&config->serverName) != 0) {
+				snprintf(status, bufSize, FLAG_PATH ":- unterminated quote: '%s'", config->serverName);
+        goto exit_err;
+      }
 
 			if (strlen(config->serverName) > MAX_SERVER_NAME_LEN) {
-				snprintf(status, bufSize, FLAG_NAME ":- invalid server name: %s, server name maximum length is: %d", config->serverName, MAX_SERVER_NAME_LEN);
-				PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-				return 1;
+				snprintf(status, bufSize, FLAG_NAME ":- invalid server name: %s, len <= %d", config->serverName, MAX_SERVER_NAME_LEN);
+        goto exit_err;
 			}
 			snprintf(status, bufSize, "SERVER_NAME=%s", config->serverName);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else {
 			snprintf(status, bufSize, "%s:- unknown flag", tok);
-			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-			return 1;
+      goto exit_err;
 		}
 		tok = strtok(NULL, sep);
 	}
@@ -154,11 +142,14 @@ int startApp(HWND hwnd, void *arg) {
 	} else {
 		// thread creation failed
 		snprintf(status, bufSize, "failed to start app thread, code=%d", (int) hThread);
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
-		free(config);
-		return 1;
+    goto exit_err;
 	}
 	return 0;
+
+exit_err:
+  PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
+  free(config);
+  return 1;
 }
 
 unsigned __stdcall App(void *arg) {

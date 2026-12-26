@@ -20,6 +20,7 @@ typedef struct {
 } config_t;
 
 // cache-config.c
+int unQuote(char** sp);
 int loadConfig(config_t* config);
 int generateConfig(config_t* config);
 void storeCache(const AppCache *cache);

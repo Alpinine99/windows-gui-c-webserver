@@ -6,19 +6,19 @@
 #include <windows.h>
 #include <http_mime.h>
 
-#define key_host "host:"
-#define key_accept "accept:"
-#define key_referer "referer:"
-#define key_range "range:"
-#define key_user_agent "user-agent:"
-#define key_if_none_match "If-None-Match:"
-#define key_if_modified_since "If-Modified-Since:"
-#define key_origin "Origin:"
-#define key_access_control_request_method	"Access-Control-Request-Method:"
-#define key_access_control_request_headers "Access-Control-Request-Headers:"
-#define key_content_type "Content-Type:"
-#define key_content_range "Content-Range:"
-#define key_content_length "Content-Length:"
+#define key_host                             "host:"
+#define key_accept                           "accept:"
+#define key_referer                          "referer:"
+#define key_range                            "range:"
+#define key_user_agent                       "user-agent:"
+#define key_if_none_match                    "If-None-Match:"
+#define key_if_modified_since                "If-Modified-Since:"
+#define key_origin                           "Origin:"
+#define key_access_control_request_method    "Access-Control-Request-Method:"
+#define key_access_control_request_headers   "Access-Control-Request-Headers:"
+#define key_content_type                     "Content-Type:"
+#define key_content_range                    "Content-Range:"
+#define key_content_length                   "Content-Length:"
 
 
 typedef enum {
