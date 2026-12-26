@@ -1,10 +1,10 @@
 #include <stdio.h>
 #include <stdlib.h>
-#include <windows.h>
 
+#include <cache-config.h>
 #include <app.h>
 #include <defs.h>
-#include <cache-config.h>
+#include <windows.h>
 
 
 #define IDC_CONSOLE_OUTPUT 101

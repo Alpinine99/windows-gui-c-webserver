@@ -3,11 +3,12 @@
 #include <string.h>
 #include <ws2tcpip.h>
 
-#include <defs.h>
-#include <formatter.h>
-
 #include <worker.h>
 #include <methods.h>
+#include <formatter.h>
+#include <res-req.h>
+
+#include <defs.h>
 #include <windows.h>
 
 
@@ -21,7 +22,7 @@ unsigned __stdcall worker(void* a) {
 	// handle request
   req_header_t *header;
 	char logBuf[128] = {0};
-  http_resp_code_t code = readHeader(client, config, &header);
+  http_resp_code_t code = readHeader(param, &header);
   if (code != OK) {
     // error reading header
     snprintf(logBuf, sizeof(logBuf)-1, "ERR incomplete %d %s", code, interpretCode(code));
@@ -61,6 +62,7 @@ unsigned __stdcall worker(void* a) {
 
 http_resp_code_t server(const worker_params_t* info, const req_header_t* header, const config_t* config) {
   http_resp_code_t code = OK;
+
   // handle put
 	if (strcasecmp(header->method, "PUT") == 0 || strcasecmp(header->method, "PATCH") == 0) {
     code = httpPatPut(info, header, config);

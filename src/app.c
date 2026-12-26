@@ -8,13 +8,13 @@
 #include <process.h>
 #include <windows.h>
 
-// common definitions
-#include <defs.h>
-
 // dependencies
 #include <cache-config.h>
 #include <formatter.h>
 #include <worker.h>
+
+// common definitions
+#include <defs.h>
 
 // core
 #include <app.h>
@@ -28,17 +28,19 @@ static volatile bool stopProcess = false;
 int startApp(HWND hwnd, void *arg) {
 	config_t *config = (config_t*) malloc(sizeof(config_t));
 	if (!config) return 1;
+	config->hwnd = hwnd;
+
 	if (loadConfig(config) != 0) {
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error("failed to load config file, check and restart"));
 		return 1;
 	}
-	config->hwnd = hwnd;
 
 	char *arguments = (char*) arg;
 #if NDEBUG != 1
   if (strlen(arguments) > 0) {
-    char *text = (char*) malloc(strlen(arguments) + 32);
-    snprintf(text, 255, DEBUG_TAG "arguments=%s\r\n", ts, arguments);
+    size_t len = strlen(arguments) + 32;
+    char *text = (char*) malloc(len + 1);
+    snprintf(text, len, DEBUG_TAG "arguments=%s\r\n", arguments);
     PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)text);
   }
 #endif
@@ -110,20 +112,21 @@ int startApp(HWND hwnd, void *arg) {
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else if (strncmp(tok, FLAG_NAME, strlen(FLAG_NAME)) == 0) {
 			// handle server name
-			config->serverName = strtok(NULL, sep);
-			if (!config->serverName) {
+			char *serverName = strtok(NULL, sep);
+			if (!serverName) {
 				sprintf(status, FLAG_NAME ":- No name specified");
         goto exit_err;
 			}
-      if (unQuote(&config->serverName) != 0) {
-				snprintf(status, bufSize, FLAG_PATH ":- unterminated quote: '%s'", config->serverName);
+      if (unQuote(&serverName) != 0) {
+				snprintf(status, bufSize, FLAG_PATH ":- unterminated quote: '%s'", serverName);
         goto exit_err;
       }
 
-			if (strlen(config->serverName) > MAX_SERVER_NAME_LEN) {
-				snprintf(status, bufSize, FLAG_NAME ":- invalid server name: %s, len <= %d", config->serverName, MAX_SERVER_NAME_LEN);
+			if (strlen(serverName) > MAX_SERVER_NAME_LEN) {
+				snprintf(status, bufSize, FLAG_NAME ":- invalid server name: %s, len <= %d", serverName, MAX_SERVER_NAME_LEN);
         goto exit_err;
 			}
+      config->serverName = strdup(serverName);
 			snprintf(status, bufSize, "SERVER_NAME=%s", config->serverName);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else {
@@ -164,10 +167,11 @@ unsigned __stdcall App(void *arg) {
 		"  .maxThreads=%ld,\r\n"
 		"  .timeout_s=%ld,\r\n"
 		"  .uploadRoutes=%s,\r\n"
-		"  .maxUploadSize=%zu\r\n"
+		"  .maxUploadSize=%zu,\r\n"
+		"  .errorPageTemplate=%s\r\n"
 		"}\r\n", config->port, config->address, config->path,
 		config->serverName, config->maxThreads, config->timeout_s,
-    config->uploadRoutes,	config->maxUploadSize
+    config->uploadRoutes,	config->maxUploadSize, config->errorPageTemp
 	);
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)s);
 

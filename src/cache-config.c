@@ -6,16 +6,26 @@
 #include <ctype.h>
 #include <errno.h>
 
-#include <windows.h>
-
-#include <defs.h>
 #include <formatter.h>
 #include <cache-config.h>
+
+#include <defs.h>
+#include <windows.h>
 
 
 static int parseUploadSize(const char* s, uint64_t *out);
 
 int loadConfig(config_t* config) {
+  config->uploadRoutes = NULL;
+  config->errorPageTemp = NULL;
+  config->port = DEFAULT_PORT;
+  config->path = DEFAULT_SERVE_PATH;
+  config->address = DEFAULT_BIND_ADDRESS;
+  config->maxThreads = DEFAULT_MAX_THREADS;
+  config->timeout_s = DEFAULT_SOCK_TIMEOUT_S;
+  config->serverName = DEFAULT_SERVER_NAME;
+  parseUploadSize(DEFAULT_MAX_UPLOAD_SIZE, &config->maxUploadSize);
+
 	FILE *file = fopen(CONFIGFILE, "r");
 	if (!file) return generateConfig(config);
 
@@ -83,29 +93,30 @@ int loadConfig(config_t* config) {
         goto invalid_config;
       }
 
-			struct _stat64 st;
+			struct __stat64 st;
 			if (_stat64(path, &st) != 0 || !(st.st_mode & _S_IFDIR)) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- invalid directory specified: '%s', use . for current directory", lineNo, path);
         goto invalid_config;
 			}
 			config->path = strdup(path);
 		} else if (strncmp(line, KEY_SERVER_NAME, strlen(KEY_SERVER_NAME)) == 0) {
-			config->serverName = strdup(line + strlen(KEY_SERVER_NAME));
-			if (!config->serverName || strlen(config->serverName) == 0) {
+			char *serverName = line + strlen(KEY_SERVER_NAME);
+			if (!serverName || strlen(serverName) == 0) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- No name specified", lineNo);
         goto invalid_config;
 			}
-			if (unQuote(&config->serverName) != 0) {
-				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- unterminated quote '%s'", lineNo, config->serverName);
+			if (unQuote(&serverName) != 0) {
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- unterminated quote '%s'", lineNo, serverName);
         goto invalid_config;
       }
 
-			if (strlen(config->serverName) > MAX_SERVER_NAME_LEN) {
+			if (strlen(serverName) > MAX_SERVER_NAME_LEN) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- invalid server name: %s, server name maximum length is: %d",
-					lineNo, config->serverName, MAX_SERVER_NAME_LEN
+					lineNo, serverName, MAX_SERVER_NAME_LEN
 				);
         goto invalid_config;
 			}
+      config->serverName = strdup(serverName);
 		} else if (strncmp(line, KEY_MAX_UPLOAD_SIZE, strlen(KEY_MAX_UPLOAD_SIZE)) == 0) {
 			char *fsize = line+strlen(KEY_MAX_UPLOAD_SIZE);
 			if (!fsize || strlen(fsize) == 0) {
@@ -179,6 +190,23 @@ int loadConfig(config_t* config) {
         goto invalid_config;
 			}
       config->timeout_s = (DWORD) timeout_s;
+		} else if (strncmp(line, KEY_ERROR_PAGE_TEMPLATE, strlen(KEY_ERROR_PAGE_TEMPLATE)) == 0) {
+			char* errpage = line + strlen(KEY_ERROR_PAGE_TEMPLATE);
+			if (!errpage || strlen(errpage) == 0) {
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- No error page template specified", lineNo);
+        goto invalid_config;
+			}
+			if (unQuote(&errpage) != 0) {
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- unterminated quote '%s'", lineNo, errpage);
+        goto invalid_config;
+      }
+			struct __stat64 st;
+			if (_stat64(errpage, &st) != 0 || !(st.st_mode & _S_IFREG)) {
+				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- template file not found: '%s', comment line for defaults", lineNo, errpage);
+        goto invalid_config;
+			}
+			config->errorPageTemp = strdup(errpage);
+		} else if (strncmp(line, KEY_MAX_THREADS, strlen(KEY_MAX_THREADS)) == 0) {
 		} else {
       snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- '%.400s' unknown config", lineNo, line);
       goto invalid_config;
@@ -256,7 +284,7 @@ int generateConfig(config_t* config) {
 		KEY_SOCKET_TIMEOUT_S				"%d\n"
 		"\n"
 		"# This point to a html file template for error messages\n"
-		"#   Should include {ERROR} place holder for the error message\n"
+		"#   Should include " HTTP_CODE_PLACEHOLDER " and " HTTP_ERROR_PLACEHOLDER " place holders\n"
 		"#   Make sure it not in site root, else will be reachable\n"
 		KEY_ERROR_PAGE_TEMPLATE				"\"" DEFAULT_ERROR_PAGE_TEMPLATE "\"\n"
 		"\n", DEFAULT_PORT, DEFAULT_MAX_THREADS, DEFAULT_SOCK_TIMEOUT_S

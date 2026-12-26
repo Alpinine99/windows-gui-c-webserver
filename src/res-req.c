@@ -2,16 +2,16 @@
 #include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
+#include <sys/stat.h>
 
 #include <locale.h>
 #include <time.h>
 
-#include <windows.h>
-
-#include <defs.h>
 #include <res-req.h>
 #include <http_mime.h>
-#include <cache-config.h>
+
+#include <defs.h>
+#include <windows.h>
 
 #ifndef _UCRT
 #error "This source requires the windows UCRT runtime (compile with MSYS2 ucrt64 or MSVC)"
@@ -204,7 +204,8 @@ char* cleanSpace(char* s) {
 	return s;
 }
 
-http_resp_code_t readHeader(SOCKET sock, const config_t* config, req_header_t** reqheader) {
+http_resp_code_t readHeader(const worker_params_t* info, req_header_t** reqheader) {
+  SOCKET sock = info->sock;
   http_resp_code_t code = OK;
   char *reqBuf = NULL;
   *reqheader = (req_header_t*) malloc(sizeof(req_header_t));
@@ -259,12 +260,8 @@ http_resp_code_t readHeader(SOCKET sock, const config_t* config, req_header_t** 
 __reply_error:
     if (code != CLIENT_ERROR) {
       // log error to socket
-      const char *e = interpretCode(code);
-      char *resp = resp_header(code, MIME_plain, e, strlen(e), config, NULL);
-      if (resp) {
-        send(sock, resp, strlen(resp), 0);
-        free(resp);
-      }
+      const char *status = interpretCode(code);
+      httpReply(info, code, MIME_plain, status, strlen(status), NULL);
     }
 
     if (reqBuf) free(reqBuf);
@@ -367,7 +364,27 @@ __reply_error:
 	return code;
 }
 
-char* resp_header(http_resp_code_t code, const char* mime, const char* data, size_t dlen, const config_t* config, const char options[]) {
+int httpReply(const worker_params_t *info, http_resp_code_t code, const char* mime, const char* status, size_t dlen, const char options[]) {
+  char *resp = resp_header(code, mime, status, dlen, info->config, options);
+  if (!resp) return 1;
+  size_t len = strlen(resp);
+  // send to socket
+  int err = 0;
+  size_t sent = 0, chunkSize = 512;
+  while (sent < len) {
+    size_t n = ((len-sent) > chunkSize) ? chunkSize : (len-chunkSize);
+    int rc = send(info->sock, resp + sent, (int) n, 0);
+    if (rc <= 0) {
+      err = 1; break;
+    }
+    sent += n;
+  }
+
+  if (resp) free(resp);
+  return err;
+}
+
+char *resp_header(http_resp_code_t code, const char *mime, const char *status, size_t dlen, const config_t *config, const char options[]) {
 	static _locale_t c_loc = NULL;
 	if (!c_loc) c_loc = _create_locale(LC_TIME, "C");
 
@@ -380,6 +397,7 @@ char* resp_header(http_resp_code_t code, const char* mime, const char* data, siz
 		date[0] = '\0';
 	}
 	
+  ssize_t len = 0;
   char *resp = NULL;
 	const char* codestr = interpretCode(code);
 
@@ -389,27 +407,131 @@ char* resp_header(http_resp_code_t code, const char* mime, const char* data, siz
       "%s"  "Cache-Control: no-cache\r\n\r\n";
 
     // return character lenth including '\0'
-		int len = snprintf(NULL, 0, fmt, code, codestr, date, options);
+		len = snprintf(NULL, 0, fmt, code, codestr, date, options) + 1;
     if (len < 0) return NULL;
 
     // malloc exact len
-    if (!(resp = (char*) malloc(len + 1))) return NULL;
+    if (!(resp = (char*) malloc(len))) return NULL;
 		snprintf(resp, len + 1, fmt, code, codestr, date, options);
 	} else {
     const char *fmt =
 			"HTTP/1.1 %d %s\r\n"  "Date: %s\r\n"  "Content-Type: %s; charset=utf-8\r\n" "Content-Length: %lld\r\n"
       "Server: %s\r\n"  "%s"  "Connection: close\r\n" "Cache-Control: no-cache\r\n\r\n"  "%s";
 
+    // gen error page if specified
+    char *data = NULL;
+    if (status && strlen(status) > 0) {
+      if (config->errorPageTemp) {
+        switch (code) {
+          case BAD_REQUEST:         case UNAUTHORISED:      case FORBIDDEN:         case NOT_FOUND:
+          case METHOD_NOT_ALLOWED:  case REQUEST_TIMEOUT:   case CONFLICT:          case LENGTH_REQUIRED:
+          case PRECONDITION_FAILED: case CONTENT_TOO_LARGE: case UNSUPPORTED_MEDIA: case OUT_OF_RANGE:
+          case HEADER_TOO_LONG:     case SERVER_ERROR:      case NOT_IMPLEMENTED:   case INSUFFICIENT_STORAGE:
+            ssize_t n = genErrorPage(config, code, status, &data);
+            if ((size_t) n > dlen) {
+              mime = MIME_html;
+              dlen = n;
+              break;
+            }
+          default:
+            data = strdup(status);
+        };
+      } else data = strdup(status);
+    }
+
     // get exact len
-		int len = snprintf(
+		len = snprintf(
       NULL, 0, fmt, code, codestr, date, mime, dlen, config->serverName, options ? options : "", data ? data : ""
-    );
+    ) + 1;
     if (len < 0) return NULL;
 
     if (!(resp = (char*) malloc(len + 1))) return NULL;
 		snprintf(
       resp, len + 1, fmt, code, codestr, date, mime, dlen, config->serverName, options ? options : "", data ? data : ""
     );
+    if (data) free(data);
 	}
+
 	return resp;
+}
+
+ssize_t genErrorPage(const config_t *config, http_resp_code_t code, const char *error, char** page) {
+  *page = NULL;
+  FILE *template = NULL;
+  struct __stat64 st;
+  if (_stat64(config->errorPageTemp, &st) != 0 || !(st.st_mode & _S_IFREG)) goto no_page;
+
+  template = fopen(config->errorPageTemp, "rb");
+  if (!template) goto no_page;
+
+  size_t cap = (size_t)st.st_size + 64 + strlen(error) * 2;
+  *page = (char *)malloc(cap);
+  if (!*page) goto no_page;
+
+  size_t read = 0;
+  char _line[1024];
+  const size_t code_ph_len = strlen(HTTP_CODE_PLACEHOLDER);
+  const size_t err_ph_len  = strlen(HTTP_ERROR_PLACEHOLDER);
+
+  while (fgets(_line, sizeof(_line), template) != NULL) {
+    const char *line = _line;
+    while (*line != '\0') {
+      const char *codeph = strstr(line, HTTP_CODE_PLACEHOLDER);
+      const char *errph  = strstr(line, HTTP_ERROR_PLACEHOLDER);
+
+      // Pick whichever placeholder appears first on this line
+      const char *next = NULL;
+      int is_code = 0;
+      if (codeph && (!errph || codeph < errph)) {
+        next = codeph;
+        is_code = 1;
+      } else if (errph) {
+        next = errph;
+      }
+
+      size_t chunk_len = next ? (size_t)(next - line) : strlen(line);
+      char code_buf[16];
+      const char *rep = "";
+      size_t rep_len = 0;
+
+      if (next) {
+        if (is_code) {
+          snprintf(code_buf, sizeof(code_buf), "%d", code);
+          rep = code_buf;
+          rep_len = strlen(code_buf);
+        } else {
+          rep = error;
+          rep_len = strlen(error);
+        }
+      }
+
+      // Grow output buffer if needed (+1 for '\0')
+      if (read + chunk_len + rep_len + 1 > cap) {
+        cap = (read + chunk_len + rep_len + 1) * 2;
+        char *tmp = (char *)realloc(*page, cap);
+        if (!tmp) goto no_page;
+        *page = tmp;
+      }
+
+      memcpy(*page + read, line, chunk_len);
+      read += chunk_len;
+
+      if (next) {
+        memcpy(*page + read, rep, rep_len);
+        read += rep_len;
+        line = next + (is_code ? code_ph_len : err_ph_len);
+      } else {
+        break;
+      }
+    }
+  }
+
+  (*page)[read] = '\0';
+  fclose(template);
+  return read;
+
+no_page:
+  if (*page) free(*page);
+  if (template) fclose(template);
+  return -1;
 }

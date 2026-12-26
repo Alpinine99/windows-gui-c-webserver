@@ -1,5 +1,7 @@
 #pragma once
 
+#include <windows.h>
+
 #define NAME                          "winwebs"
 #define CACHEFILE                     NAME".cache"
 #define CONFIGFILE                    NAME".conf"
@@ -43,6 +45,9 @@
 #define KEY_MAX_THREADS               "MAX_THREADS="
 #define KEY_SOCKET_TIMEOUT_S          "KEEP_ALIVE="
 #define KEY_ERROR_PAGE_TEMPLATE       "ERROR_PAGE_TEMPLATE="
+
+#define HTTP_CODE_PLACEHOLDER         "${code}"
+#define HTTP_ERROR_PLACEHOLDER        "${error}"
 
 // tags
 #define INFO_TAG                      "INFO  "

@@ -10,10 +10,7 @@
 #include <locale.h>
 #include <time.h>
 
-#include <worker.h>
 #include <methods.h>
-#include <cache-config.h>
-
 #include <res-req.h>
 #include <windows.h>
 
@@ -166,23 +163,21 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
 	}
 
   const char *mime = getMime(fullpath);
-  char *resp = resp_header(code, mime, NULL, end - start, config, options);
   if (strcasecmp(header->method, "HEAD") == 0) {
-		send(info->sock, resp, strlen(resp), 0);	
+    httpReply(info, code, mime, NULL, end-start, options);
     connHandled = 1;
   } else {
+    char *resp = resp_header(code, mime, NULL, end - start, config, options);
     http_resp_code_t rcode = writeFile2Socket(info->sock, resp, fullpath, start, end);
     if (rcode == OK) connHandled = 1;
     else code = rcode;
+    if (resp) free(resp);
   }
-  free(resp);
 
 __return_get:
 	if (code != CLIENT_ERROR && connHandled == 0) {
     const char* status = (strcasecmp(header->method, "HEAD") == 0 || code == NO_CONTENT) ? NULL : interpretCode(code);
-		char *resp = resp_header(code, MIME_plain, status, status ? strlen(status) : 0, config, options);
-		send(info->sock, resp, strlen(resp), 0);	
-    free(resp);
+    httpReply(info, code, mime, status, status ? strlen(status) : 0, options);
 	}
 	if (fullpath) free(fullpath);
 	if (path) free(path);

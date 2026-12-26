@@ -3,8 +3,8 @@
 #include <stdlib.h>
 #include <time.h>
 
-#include <defs.h>
 #include <formatter.h>
+#include <defs.h>
 
 
 char* timestamp(void) {

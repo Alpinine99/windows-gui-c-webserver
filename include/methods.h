@@ -1,13 +1,7 @@
 #pragma once
 
 #include <sys/stat.h>
-#include <cache-config.h>
-
-
-typedef struct {
-	char etag[64];
-	char last_mod[40];
-} file_validator_t;
+#include <local-types/dtypes.h>
 
 
 char *resolveRoute(const char* route);
