@@ -100,6 +100,47 @@ const char *getMime(const char *path) {
 	else return MIME_octet;
 }
 
+void initHeader(req_header_t* header) {
+  // NULL initialize the header
+	header->method           = NULL; header->path         = NULL; header->version       = NULL;
+	header->accept           = NULL; header->host         = NULL; header->referer       = NULL;
+	header->userAgent        = NULL; header->range        = NULL; header->ifNoneMatch   = NULL;
+  header->ifModifiedSince  = NULL; header->origin       = NULL; header->ACRMethod     = NULL;
+  header->ACRHeaders       = NULL; header->contentType  = NULL; header->contentRange  = NULL;
+  header->contentLength    = NULL; header->options      = NULL; header->partialData   = NULL;
+  header->partialDataLen   = 0;
+
+}
+
+void freeHeader(req_header_t *header) {
+  // free every header string
+  if (header->method) free(header->method);
+  if (header->path) free(header->path);
+  if (header->version) free(header->version);
+
+  if (header->accept) free(header->accept);
+  if (header->host) free(header->host);
+  if (header->referer) free(header->referer);
+  if (header->userAgent) free(header->userAgent);
+  if (header->range) free(header->range);
+
+  if (header->ifNoneMatch) free(header->ifNoneMatch);
+  if (header->ifModifiedSince) free(header->ifModifiedSince);
+
+  if (header->origin) free(header->origin);
+  if (header->ACRMethod) free(header->ACRMethod);
+  if (header->ACRHeaders) free(header->ACRHeaders);
+
+  if (header->contentType) free(header->contentType);
+  if (header->contentRange) free(header->contentRange);
+  if (header->contentLength) free(header->contentLength);
+
+  if (header->options) free(header->options);
+
+  if (header->partialData) free(header->partialData);
+  if (header) free(header);
+}
+
 char* decodeUri(const char* uri) {
 	if (!uri) return NULL;
 	char* decoded = (char*) malloc(strlen(uri) + 1);
@@ -221,15 +262,7 @@ http_resp_code_t readHeader(const worker_params_t* info, req_header_t** reqheade
     goto __reply_error;
   }
 
-  // NULL initialize the header
-	header->method           = NULL; header->path         = NULL; header->version       = NULL;
-	header->accept           = NULL; header->host         = NULL; header->referer       = NULL;
-	header->userAgent        = NULL; header->range        = NULL; header->ifNoneMatch   = NULL;
-  header->ifModifiedSince  = NULL; header->origin       = NULL; header->ACRMethod     = NULL;
-  header->ACRHeaders       = NULL; header->contentType  = NULL; header->contentRange  = NULL;
-  header->contentLength    = NULL; header->options      = NULL; header->partialData   = NULL;
-  header->partialDataLen   = 0;
-
+  initHeader(header);
   // read from socket
   ssize_t n, foundEnd = 0;
   uint64_t read = 0;
@@ -278,6 +311,11 @@ __reply_error:
     header->partialDataLen = dlen;
   } else {
     code = SERVER_ERROR;
+    goto __reply_error;
+  }
+
+  if (!reqBuf || strlen(reqBuf) == 0) {
+    code = BAD_REQUEST;
     goto __reply_error;
   }
 	
@@ -428,9 +466,9 @@ char *resp_header(http_resp_code_t code, const char *mime, const char *status, s
           case PRECONDITION_FAILED: case CONTENT_TOO_LARGE: case UNSUPPORTED_MEDIA: case OUT_OF_RANGE:
           case HEADER_TOO_LONG:     case SERVER_ERROR:      case NOT_IMPLEMENTED:   case INSUFFICIENT_STORAGE:
             ssize_t n = genErrorPage(config, code, status, &data);
-            if ((size_t) n > dlen) {
+            if (n > 0) {
               mime = MIME_html;
-              dlen = n;
+              dlen = (size_t) n;
               break;
             }
           default:

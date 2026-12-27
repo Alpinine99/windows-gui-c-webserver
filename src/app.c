@@ -38,7 +38,7 @@ int startApp(HWND hwnd, void *arg) {
 
 	char *arguments = (char*) arg;
 #if NDEBUG != 1
-  if (strlen(arguments) > 0) {
+  if (arguments && strlen(arguments) > 0) {
     size_t len = strlen(arguments) + 32;
     char *text = (char*) malloc(len + 1);
     snprintf(text, len, DEBUG_TAG "arguments=%s\r\n", arguments);
@@ -50,7 +50,7 @@ int startApp(HWND hwnd, void *arg) {
   char status[256] = {0};
   size_t bufSize = sizeof(status)-1;
 	const char* sep = " ";
-	char* tok = strtok(arguments, sep);
+	char* tok = arguments ? strtok(arguments, sep) : NULL;
 	while (tok) {
 		if (strncmp(tok, FLAG_HELP, strlen(FLAG_HELP)) == 0) {
 			// help command
@@ -272,7 +272,7 @@ unsigned __stdcall App(void *arg) {
 
 		if (hThread != 0) {
 #if NDEBUG != 1
-			snprintf(logBuf, sizeof(logBuf)-1, "worker started for %s, id=%d", param->ip, param->id);
+			snprintf(logBuf, sizeof(logBuf)-1, "worker started for %s", param->ip);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
 #endif
 			CloseHandle((HANDLE) hThread);

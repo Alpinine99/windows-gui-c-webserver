@@ -32,21 +32,8 @@ unsigned __stdcall worker(void* a) {
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)formatHeader(header));
 #endif
 
-    char *methods;
-    allowedMethods(NULL, NULL, &methods);
-    // method supported
-    if (strstr(methods, header->method)) {
-      server(param, header, config);
-    } else {
-      code = NOT_IMPLEMENTED;
-      const char* e = "Not Implemented";
-      snprintf(logBuf, sizeof(logBuf)-1, "%s %s %d %s", header->method, header->path, code, e);
-      PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(param, logBuf));
-      httpReply(param, code, MIME_plain, e, strlen(e), NULL);
-		}
-
-		if (header) free(header);
-    if (methods) free(methods);
+    server(param, header, config);
+    freeHeader(header);
 	}
 
 	InterlockedDecrement(param->threadCount);
@@ -56,7 +43,7 @@ unsigned __stdcall worker(void* a) {
 }
 
 http_resp_code_t server(const worker_params_t* info, const req_header_t* header, const config_t* config) {
-  http_resp_code_t code = OK;
+  http_resp_code_t code = NOT_IMPLEMENTED;
 
   // handle put
 	if (strcasecmp(header->method, "PUT") == 0 || strcasecmp(header->method, "PATCH") == 0) {
@@ -88,6 +75,10 @@ http_resp_code_t server(const worker_params_t* info, const req_header_t* header,
   }
 
 __return_serve:
+  if (code == NOT_IMPLEMENTED) {
+    const char* e = "Not Implemented";
+    httpReply(info, code, MIME_plain, e, strlen(e), NULL);
+  }
   char logBuf[128] = {0};
   snprintf(logBuf, sizeof(logBuf), "%s %s %d %s", header->method, header->path, code, interpretCode(code));
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logRequest(info, logBuf));

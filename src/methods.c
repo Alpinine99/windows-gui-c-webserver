@@ -64,9 +64,13 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
 
   // handle options
   if (strcasecmp(header->method, "OPTIONS") == 0) {
-    if (code == NOT_FOUND && putAllowed(config, path) != 0) goto __return_get;
+    char *methods, *route = header->path;
+    char *secSlash = strchr(route+1, '/');
+    if (secSlash) *secSlash = '\0';
+
+    if (code == NOT_FOUND && putAllowed(config, route) != 0) goto __return_get;
     code = NO_CONTENT;
-    char *methods;
+
     allowedMethods(config, header->path, &methods);
     snprintf(options, sizeof(options)-1, "Allow: %s\r\nContent-Length: 0\r\n", methods);
     if (header->origin && header->ACRMethod && header->ACRHeaders) {
@@ -123,30 +127,34 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
 	uint64_t start = 0; uint64_t end = fsize;
 	// handle partial download
 	if (header->range) {
+    if (!strchr(header->range, '-') || strncmp(header->range, "bytes=", strlen("bytes=")) != 0) {
+      code = BAD_REQUEST;
+      goto __return_get;
+    }
+
 		code = PARTIAL;
-		const char* sep = "-";
 		char *cont = strdup(header->range + strlen("bytes=")), *ctx;
 		char *start_s = NULL, *stop_s = NULL;
 		if (cont[0] != '-') {
-			start_s = strtok_s(cont, sep, &ctx);
-			stop_s = strtok_s(NULL, sep, &ctx);
+			start_s = strtok_s(cont, "-", &ctx);
+			stop_s = strtok_s(NULL, "-", &ctx);
 		} else
-			stop_s = strtok_s(cont, sep, &ctx);
+			stop_s = strtok_s(cont, "-", &ctx);
 
 		if (!start_s) {
 			// handle partial from the end -100
 			uint64_t range;
-			end = fsize - 1;
+			end = fsize;
 			if (parseU64(stop_s, &range) != 0 || fsize == 0 || range == 0) code = OUT_OF_RANGE;
 			else start = (range >= fsize) ? 0 : fsize - range;
 		} else if (!stop_s) {
 			// handle partial from the start 100-
-			end = fsize - 1;
+			end = fsize;
 			if (parseU64(start_s, &start) != 0 || start >= fsize) code = OUT_OF_RANGE;
 		} else {
 			// handle valid ranges 10-20
-			if (end >= fsize) end = fsize - 1;
 			if (parseU64(start_s, &start) != 0 || parseU64(stop_s, &end) != 0 || start >= fsize || start > end) code = OUT_OF_RANGE;
+			if (end > fsize) end = fsize;
 		}
 
 		if (code != PARTIAL) {
@@ -177,7 +185,7 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
 __return_get:
 	if (code != CLIENT_ERROR && connHandled == 0) {
     const char* status = (strcasecmp(header->method, "HEAD") == 0 || code == NO_CONTENT) ? NULL : interpretCode(code);
-    httpReply(info, code, mime, status, status ? strlen(status) : 0, options);
+    httpReply(info, code, MIME_plain, status, status ? strlen(status) : 0, options);
 	}
 	if (fullpath) free(fullpath);
 	if (path) free(path);
@@ -353,13 +361,21 @@ http_resp_code_t httpPatPut(const worker_params_t* info, const req_header_t* hea
       goto __return_put;
     }
     // parse 'bytes 0-4/11'
+    if (!strchr(header->contentRange, '-') ||
+        !strchr(header->contentRange, '/') ||
+        strncmp(header->range, "bytes ", strlen("bytes ")) != 0) {
+      status = "invalid Content-Range";
+      code = BAD_REQUEST;
+      goto __return_put;
+    }
+
     uint64_t end, range, fsize;
     char *rangeS = strdup(header->contentRange + strlen("bytes ")), *ctx;
     char *startS = strtok_s(rangeS, "-", &ctx);
     char *endS = strtok_s(NULL, "/", &ctx);
     char *fsizeS = strtok_s(NULL, "/", &ctx);
     if (parseU64(startS, &start) != 0 || parseU64(endS, &end) != 0 ||
-        parseU64(fsizeS, &fsize) != 0 || end >= fsize || start >= end) {
+        parseU64(fsizeS, &fsize) != 0 || end > fsize || start >= end) {
       if (rangeS) free(rangeS);
       code = BAD_REQUEST;
       status = "invalid Content-Range";
@@ -386,7 +402,7 @@ http_resp_code_t httpPatPut(const worker_params_t* info, const req_header_t* hea
       if (err == ERROR_SHARING_VIOLATION || err == ERROR_ACCESS_DENIED) {
         code = FORBIDDEN;
         status = "Forbidden: target locked";
-      } code = SERVER_ERROR;
+      } else code = SERVER_ERROR;
       goto __return_put;
     }
     goto write2file;
@@ -434,7 +450,7 @@ write2file:
   code = (rcode == CREATED) ? code : rcode;
 
   // move file
-  if (_stat64(tmp, &st) == 0 && (st.st_mode & _S_IFMT) == _S_IFREG) {
+  if (rcode == NO_CONTENT || rcode == CREATED) {
     if (!MoveFileExA(tmp, fullpath, MOVEFILE_REPLACE_EXISTING)) {
       DWORD err = GetLastError();
       if (err == ERROR_SHARING_VIOLATION || err == ERROR_ACCESS_DENIED) {
@@ -443,7 +459,7 @@ write2file:
       }
       DeleteFileA(tmp);
     }
-  }
+  } else DeleteFileA(tmp);
 
   // reply to socket
   if (code == NO_CONTENT || code == CREATED) {

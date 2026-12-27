@@ -25,6 +25,8 @@
 
 
 char* cleanSpace(char* s);
+void freeHeader(req_header_t* header);
+void initHeader(req_header_t* header);
 char* formatHeader(const req_header_t* header);
 
 char* decodeUri(const char* uri);

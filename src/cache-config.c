@@ -41,7 +41,7 @@ int loadConfig(config_t* config) {
 	while (fgets(_line, sizeof(_line), file) != NULL) {
 		lineNo++;
 		char *line = _line;
-		line[strlen(line)-1] = '\0';
+		if (line[strlen(line)-1] == '\n') line[strlen(line)-1] = '\0';
 
 		size_t len = strlen(line);
 		for (size_t i=0; i<len; i++) {
