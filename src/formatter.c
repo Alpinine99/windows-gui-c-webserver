@@ -18,7 +18,7 @@ char* timestamp(void) {
 char* error(const char ctx[]) {
 	char* ts = timestamp();
 	char s[256 + 128] = {0};
-	snprintf(s, sizeof(s)-1, "%s " ERROR_TAG "ERROR: %s, use " FLAG_HELP " flag for help\r\n", ts, ctx);
+	snprintf(s, sizeof(s)-1, "%s " ERROR_TAG "ERROR: %s\r\n  Use " FLAG_HELP " flag for help\r\n", ts, ctx);
 	free(ts);
 	return strdup(s);
 }

@@ -25,10 +25,12 @@ int loadConfig(config_t* config) {
   FILE *file = NULL;
   char status[512] = {0};
   char appdir[MAX_PATH-50] = {0};
-  if (appDir(appdir, sizeof(appdir)) != 0 || defaultConfig(config) != 0) {
-    snprintf(status, sizeof(status)-1, "failed to load config path &| default config");
+  if (appDir(appdir, sizeof(appdir)) != 0) {
+    snprintf(status, sizeof(status)-1, "failed to resolve app directory");
     goto invalid_config;
   }
+  if (defaultConfig(config) != 0) return 1;
+
   char cfgpath[MAX_PATH] = {0};
   snprintf(cfgpath, sizeof(cfgpath), "%s\\" CONFIGFILE, appdir);
 
@@ -62,8 +64,7 @@ int loadConfig(config_t* config) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- No port specified", lineNo);
         goto invalid_config;
 			}
-			config->port = atoi(port);
-			if (config->port <= 0 || config->port >= 65535) {
+			if (parseU64(port, (uint64_t*) &config->port) != 0 || config->port <= 0 || config->port >= 65535) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- invalid port: '%d', port must be an integer in the range 1-65535"
           , lineNo, config->port
         );
@@ -315,7 +316,7 @@ int generateConfig(config_t* config) {
 		"# This point to a html file template for error messages\n"
 		"#   Should include " HTTP_CODE_PLACEHOLDER " and " HTTP_ERROR_PLACEHOLDER " place holders\n"
 		"#   Make sure it not in site root, else will be reachable\n"
-		KEY_ERROR_PAGE_TEMPLATE			"\"%s\"\n\n",
+		KEY_ERROR_PAGE_TEMPLATE			"\"%s\"\n",
     config->port, config->path, config->maxThreads, config->timeout_s, config->errorPageTemp
 	);
 
@@ -329,17 +330,30 @@ static int defaultConfig(config_t* cfg) {
   char appdir[MAX_PATH-50] = {0};
   char webdir[MAX_PATH-30] = {0};
   char errpage[MAX_PATH-30] = {0};
-  if (appDir(appdir, sizeof(appdir)) != 0) return 1;
+  char status[512] = {0};
+  if (appDir(appdir, sizeof(appdir)) != 0) {
+    snprintf(status, sizeof(status), "failed to resolve app directory");
+    goto critical_error;
+  }
   snprintf(webdir, sizeof(webdir), "%s\\" DEFAULT_SERVE_PATH, appdir);
   snprintf(errpage, sizeof(errpage), "%s\\" DEFAULT_ERROR_PAGE_TEMPLATE, appdir);
 
   struct __stat64 st;
   if (_stat64(webdir, &st) != 0) {
     char installdir[MAX_PATH-30], defaultWebdir[MAX_PATH-10];
-    if (getRunningDir(installdir, sizeof(installdir)) != 0) return 1;
+    if (getRunningDir(installdir, sizeof(installdir)) != 0) {
+      snprintf(status, sizeof(status), "failed to resolve install directory");
+      goto critical_error;
+    }
     snprintf(defaultWebdir, sizeof(defaultWebdir), "%s\\" DEFAULT_SERVE_PATH, installdir);
-    if (_stat64(defaultWebdir, &st) != 0) return 1;
-    if (copyDir(defaultWebdir, webdir, TRUE) != 0) return 1;
+    if (_stat64(defaultWebdir, &st) != 0) {
+      snprintf(status, sizeof(status), "defaults at %s not found, reinstall may be required", defaultWebdir);
+      goto critical_error;
+    }
+    if (copyDir(defaultWebdir, webdir, TRUE) != 0) {
+      snprintf(status, sizeof(status), "copy %s -> %s failed", defaultWebdir, webdir);
+      goto critical_error;
+    }
   }
 
 	cfg->port           = DEFAULT_PORT;
@@ -352,6 +366,10 @@ static int defaultConfig(config_t* cfg) {
   cfg->errorPageTemp  = (_stat64(errpage, &st) == 0) ? strdup(errpage) : NULL;
 	parseUploadSize(DEFAULT_MAX_UPLOAD_SIZE, &cfg->maxUploadSize);
   return 0;
+
+critical_error:
+  PostMessageA(cfg->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
+  return 1;
 }
 
 int copyDir(const char *srcdir, const char *dstdir, BOOL failIfExists) {
@@ -371,12 +389,9 @@ int copyDir(const char *srcdir, const char *dstdir, BOOL failIfExists) {
     if (strcmp(fd.cFileName, ".") == 0 || strcmp(fd.cFileName, "..") == 0) continue;
 
     char src[MAX_PATH], dst[MAX_PATH];
-    snprintf(src, sizeof(src), "%s\\%s", srcdir, fd.cFileName);
-    snprintf(dst, sizeof(dst), "%s\\%s", dstdir, fd.cFileName);
+    snprintf(src, sizeof(src), "%s\\%.100s", srcdir, fd.cFileName);
+    snprintf(dst, sizeof(dst), "%s\\%.100s", dstdir, fd.cFileName);
     
-    size_t len = strlen(src) + strlen(dst) + 10;
-    char *status = (char*) malloc(len + 1);
-
     if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
       if (copyDir(src, dst, failIfExists) != 0) {
         err = 1; break;

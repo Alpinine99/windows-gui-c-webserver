@@ -62,8 +62,7 @@ int startApp(HWND hwnd, void *arg) {
 				sprintf(status, FLAG_PORT ":- No port specified");
         goto exit_err;
 			}
-			config->port = atoi(port);
-			if (config->port <= 0 || config->port >= 65535) {
+			if (parseU64(port, (uint64_t*) &config->port) != 0 || config->port <= 0 || config->port >= 65535) {
 				snprintf(status, bufSize, FLAG_PORT ":- invalid port: '%d', port must be an integer in the range 1-65535", config->port);
         goto exit_err;
 			}
@@ -286,16 +285,16 @@ unsigned __stdcall App(void *arg) {
 	}
 	
 	// clean exit
+	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo("exiting as per user command ..."));
 	closesocket(server);
 	WSACleanup();
-	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo("exiting as per user command ..."));
 	free(config);
 	return 0;
 
 cleanup_error:
+	PostMessageA(config->hwnd, WM_APP_RUNTIME_ERROR, 0, (LPARAM)runtimeError(errorBuf));
 	closesocket(server);
 	WSACleanup();
-	PostMessageA(config->hwnd, WM_APP_RUNTIME_ERROR, 0, (LPARAM)runtimeError(errorBuf));
 	free(config);
 	return 1;
 }
