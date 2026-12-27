@@ -1,6 +1,6 @@
 CC := x86_64-w64-mingw32-gcc
 
-CC_FLAGS := -Wall -Wextra -Wno-unused-parameter -Iinclude
+CC_FLAGS := -Wall -Wextra -Iinclude
 LD_FLAGS := -mwindows -lws2_32 -fuse-ld=lld
 
 SOURCES := $(wildcard src/*.c)

@@ -24,15 +24,15 @@ int copyDir(const char *srcdir, const char *dstdir, BOOL failIfExists);
 int loadConfig(config_t* config) {
   FILE *file = NULL;
   char status[512] = {0};
-  char appdir[MAX_PATH-50] = {0};
-  if (appDir(appdir, sizeof(appdir)) != 0) {
-    snprintf(status, sizeof(status)-1, "failed to resolve app directory");
+  char cfgpath[MAX_PATH] = {0};
+  if (appDir(cfgpath, sizeof(cfgpath)-strlen(CONFIGFILE)-2) != 0) {
+		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error("failed to load default config"));
     goto invalid_config;
   }
-  if (defaultConfig(config) != 0) return 1;
+  snprintf(cfgpath+strlen(cfgpath), sizeof(cfgpath), "\\" CONFIGFILE);
 
-  char cfgpath[MAX_PATH] = {0};
-  snprintf(cfgpath, sizeof(cfgpath), "%s\\" CONFIGFILE, appdir);
+  // has internal logging
+  if (defaultConfig(config) != 0) return 1;
 
   file = fopen(cfgpath, "r");
 	if (!file) return generateConfig(config);
@@ -260,13 +260,12 @@ static int appDir(char *appdir, size_t size) {
 }
 
 int generateConfig(config_t* config) {
-  char appdir[MAX_PATH-50] = {0};
-  if (appDir(appdir, sizeof(appdir)) != 0) {
+  char cfgpath[MAX_PATH] = {0};
+  if (appDir(cfgpath, sizeof(cfgpath)-strlen(CONFIGFILE)-2) != 0) {
 		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error("failed to load default config"));
     return 1;
   }
-  char cfgpath[MAX_PATH] = {0};
-  snprintf(cfgpath, sizeof(cfgpath), "%s\\" CONFIGFILE, appdir);
+  snprintf(cfgpath+strlen(cfgpath), sizeof(cfgpath), "\\" CONFIGFILE);
 
 	FILE *file = fopen(cfgpath, "w");
 	if (!file) {
@@ -417,23 +416,27 @@ static int getRunningDir(char *out, size_t size) {
   return 0;
 }
 
-void loadCache(AppCache *cache) {
-	FILE *file = fopen(CACHEFILE, "rb");
-	if (!file) {
-		cache->initial_w = WIN_WIDTH;
-		cache->initial_h = WIN_HEIGHT;
-		cache->lastp_x = inititial_pos_x;
-		cache->lastp_y = inititial_pos_y;
-		storeCache(cache);
-		return;
-	}
+int loadCache(AppCache *cache) {
+  char cachefile[MAX_PATH];
+  if (appDir(cachefile, MAX_PATH-strlen(CACHEFILE)-2) != 0) return 1;
+  snprintf(cachefile+strlen(cachefile), sizeof(cachefile), "\\" CACHEFILE);
+	FILE *file = fopen(cachefile, "rb");
+	if (!file) return 1;
 	fread(cache, 1, sizeof(AppCache), file);
 	fclose(file);
+  if (cache->MAGIC != APP_CACHE_MAGIC ||
+      cache->VERSION != APP_CACHE_VERSION) return 1;
+  return 0;
 }
 
-void storeCache(const AppCache *cache) {
-	FILE *file = fopen(CACHEFILE, "wb");
+void storeCache(AppCache *cache) {
+  char cachefile[MAX_PATH];
+  if (appDir(cachefile, MAX_PATH-strlen(CACHEFILE)-2) != 0) return;
+  snprintf(cachefile+strlen(cachefile), sizeof(cachefile), "\\" CACHEFILE);
+	FILE *file = fopen(cachefile, "wb");
 	if (!file) return;
+  cache->MAGIC = APP_CACHE_MAGIC;
+  cache->VERSION = APP_CACHE_VERSION;
 	fwrite(cache, 1, sizeof(AppCache), file);
 	fclose(file);
 }

@@ -20,6 +20,9 @@
 #define WM_START_APP                  (WM_APP + 2)
 #define WM_APP_RUNTIME_ERROR          (WM_APP + 3)
 
+#define APP_CACHE_MAGIC               0x2f33d
+#define APP_CACHE_VERSION             2
+
 // default configs
 #define DEFAULT_PORT                  6200
 #define DEFAULT_BIND_ADDRESS          "127.0.0.1"

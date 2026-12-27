@@ -2,12 +2,15 @@
 
 #include <stdint.h>
 #include <ws2tcpip.h>
+#include <defs.h>
 #include <windows.h>
 
 
 // cache-config
 typedef struct {
-	int lastp_x, lastp_y, initial_w, initial_h;
+  uint32_t MAGIC;
+  uint32_t VERSION;
+  WINDOWPLACEMENT wp;
 } AppCache;
 
 typedef struct {

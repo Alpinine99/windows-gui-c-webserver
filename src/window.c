@@ -17,7 +17,9 @@ void exitError(const char* context);
 void printConsole(HWND hEdit, char* text);
 LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
+
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR args, int ncmdshow) {
+  (void) hPrevInst;
 	// define window class
 	WNDCLASSW wc = {0};
 	wc.hbrBackground = (HBRUSH) COLOR_WINDOW;
@@ -31,21 +33,23 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR args, int ncmdsho
 
 	// load initial settings
 	int width = WIN_WIDTH, height = WIN_HEIGHT, pos_x = inititial_pos_x, pos_y = inititial_pos_y;
-	AppCache *cache = (AppCache*) malloc(sizeof(AppCache));
-	if (cache) {
-		loadCache(cache);
-		width = cache->initial_w;
-		height = cache->initial_h;
-		pos_x = cache->lastp_x;
-		pos_y = cache->lastp_y;
-	}
 
 	HWND hwnd = CreateWindowW(
 		L"main-win-class", L""NAME, WS_OVERLAPPEDWINDOW | WS_VISIBLE,
 		 pos_x, pos_y, width, height, NULL, NULL, NULL, NULL
 	);
 
-	if (cache) free(cache);
+  // load initial settings
+  AppCache cache;
+  if (loadCache(&cache) == 0) {
+    cache.wp.length = sizeof(WINDOWPLACEMENT);
+    int w = cache.wp.rcNormalPosition.right - cache.wp.rcNormalPosition.left;
+    int h = cache.wp.rcNormalPosition.bottom - cache.wp.rcNormalPosition.top;
+    if (w >= 300 && h >= 200) SetWindowPlacement(hwnd, &cache.wp);
+    else ShowWindow(hwnd, SW_SHOWNORMAL);
+  } else ShowWindow(hwnd, ncmdshow);
+  UpdateWindow(hwnd);
+
 	// start the app with passed arguments
 	PostMessageA(hwnd, WM_START_APP, 0, (LPARAM)args);
 
@@ -82,16 +86,8 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 			hMonoFont = CreateFontA(
 				-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, WIN_FONT);
 
-			// load initial settings
-			int width = WIN_WIDTH, height = WIN_HEIGHT;
-			AppCache *cache = (AppCache*) malloc(sizeof(AppCache));
-			if (cache) {
-				loadCache(cache);
-				width = cache->initial_w;
-				height = cache->initial_h;
-			}
-
 			// create multiline ro edit
+      int width = WIN_WIDTH, height = WIN_HEIGHT;
 			hConsoleEdit = CreateWindowExA(
 				WS_EX_CLIENTEDGE, "EDIT", "", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
 				WIN_PADDING, WIN_PADDING, width-(WIN_PADDING*2)-60, height-(WIN_PADDING*2)-40, hwnd, (HMENU) IDC_CONSOLE_OUTPUT, hInst, NULL
@@ -100,37 +96,15 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 			// increase default text limit
 			SendMessageA(hConsoleEdit, EM_SETLIMITTEXT, 0, 0);
 			SendMessageA(hConsoleEdit, WM_SETFONT, (WPARAM) hMonoFont, TRUE);
-			if (cache) free(cache);
 			return 0;
 		}
 
 		case WM_SIZE: {
 			int w = LOWORD(lp), h = HIWORD(lp);
 			MoveWindow(hConsoleEdit, WIN_PADDING, WIN_PADDING, w-(WIN_PADDING*2), h-(WIN_PADDING*2), TRUE);
-			AppCache *cache = (AppCache*) malloc(sizeof(AppCache));
-			if (cache) {
-				loadCache(cache);
-				cache->initial_w = w;
-				cache->initial_h = h;
-				storeCache(cache);
-				free(cache);
-			}
 			return 0;
 		}
 		
-		case WM_MOVE: {
-			int x = LOWORD(lp), y = HIWORD(lp);
-			AppCache *cache = (AppCache*) malloc(sizeof(AppCache));
-			if (cache) {
-				loadCache(cache);
-				cache->lastp_x = x;
-				cache->lastp_y = y;
-				storeCache(cache);
-				free(cache);
-			}
-			return 0;
-		}
-
 		case WM_CTLCOLORSTATIC: {
 			HDC hdc = (HDC) wp;
 			HWND hCtrl = (HWND) lp;
@@ -170,14 +144,32 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 			return 0;
 		}
 
+		case WM_CLOSE: {
+			int ans = MessageBox(hwnd, "Do your really wanna exit?", "exit", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2);
+			if (ans == IDYES) {
+        WINDOWPLACEMENT wp = { .length = sizeof(WINDOWPLACEMENT) };
+        if (GetWindowPlacement(hwnd, &wp)) {
+          if (wp.showCmd == SW_SHOWMINIMIZED)
+            wp.showCmd = SW_SHOWNORMAL;
+
+          // store config
+          AppCache cache;
+          loadCache(&cache);
+          cache.wp = wp;
+          storeCache(&cache);
+        }
+
+        // stop and close window
+        stopApp();
+        DestroyWindow(hwnd);
+      }
+      return 0;
+    }
+
 		case WM_DESTROY: {
-			// int ans = MessageBox(NULL, "Do your really wanna exit?", "exit", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2);
-			// if (ans == IDYES) {
-				stopApp();
-				if (hMonoFont) DeleteObject(hMonoFont);
-				if (hDarkBrush) DeleteObject(hDarkBrush);
-				PostQuitMessage(0);
-			// }
+      if (hMonoFont) DeleteObject(hMonoFont);
+      if (hDarkBrush) DeleteObject(hDarkBrush);
+      PostQuitMessage(0);
 			return 0;
 		}
 	}
