@@ -252,7 +252,6 @@ unsigned __stdcall App(void *arg) {
 		}
 		param->sock = client;
 		param->config = config;
-		param->id = (int) threadCount;
 		param->threadCount = &threadCount;
 		param->g_tmp_seq = &g_tmp_seq;
 		InetNtopA(AF_INET, &caddr.sin_addr, param->ip, INET_ADDRSTRLEN);

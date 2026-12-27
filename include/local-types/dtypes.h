@@ -98,7 +98,6 @@ typedef struct {
 typedef char IPV4_ADDR[INET_ADDRSTRLEN];
 
 typedef struct {
-	int id;
 	SOCKET sock;
 	IPV4_ADDR ip;
 	volatile LONG *threadCount;

@@ -98,6 +98,6 @@ __return_serve:
 char* logRequest(const worker_params_t* info, const char buf[]) {
 	size_t len = strlen(buf) + 31;
 	char log[len + 1];
-	snprintf(log, len, "(poll:%ld) %d#%s %s", *info->threadCount, info->id, info->ip, buf);
+	snprintf(log, len, "%s %s", info->ip, buf);
 	return logInfo(log);
 }
