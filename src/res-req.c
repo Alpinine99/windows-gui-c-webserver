@@ -184,33 +184,33 @@ static int hex2int(char c) {
 
 const char* interpretCode(http_resp_code_t code) {
 	switch(code) {
-    case CLIENT_ERROR:        return "client error";
+    case CLIENT_ERROR:            return "Client Error";
 
-		case OK: 								  return "Ok";
-		case CREATED: 					  return "Created";
-		case NO_CONTENT:				  return "No Content";
-		case PARTIAL: 					  return "Partial Content";
+		case OK:                      return "Ok";
+		case CREATED:                 return "Created";
+		case NO_CONTENT:              return "No Content";
+		case PARTIAL:                 return "Partial Content";
 
-		case NOT_MODIFIED:		  	return "Not Modified";
+		case NOT_MODIFIED:            return "Not Modified";
 
-		case BAD_REQUEST: 		  	return "Bad Request";
-		case UNAUTHORISED:		  	return "Unauthorized";
-		case FORBIDDEN: 			  	return "Forbidden";
-		case NOT_FOUND: 				  return "File Not Found";
-		case METHOD_NOT_ALLOWED:  return "Method Not Allowed";
-		case REQUEST_TIMEOUT:     return "Request Timeout";
-		case CONFLICT:            return "Conflict";
-		case PRECONDITION_FAILED: return "Precondition Failed";
-		case LENGTH_REQUIRED:     return "Length Required";
-		case CONTENT_TOO_LARGE:   return "Content Too Large";
-		case UNSUPPORTED_MEDIA:   return "Unsupported Media Type";
-		case OUT_OF_RANGE:			  return "Range Not Satisfiable";
-    case INSUFFICIENT_STORAGE:return "Insufficient Storage";
-    case HEADER_TOO_LONG:     return "Request Header Fields Too Large";
+		case BAD_REQUEST:             return "Bad Request";
+		case UNAUTHORISED:            return "Unauthorized";
+		case FORBIDDEN:               return "Forbidden";
+		case NOT_FOUND:               return "File Not Found";
+		case METHOD_NOT_ALLOWED:      return "Method Not Allowed";
+		case REQUEST_TIMEOUT:         return "Request Timeout";
+		case CONFLICT:                return "Conflict";
+		case PRECONDITION_FAILED:     return "Precondition Failed";
+		case LENGTH_REQUIRED:         return "Length Required";
+		case CONTENT_TOO_LARGE:       return "Content Too Large";
+		case UNSUPPORTED_MEDIA:       return "Unsupported Media Type";
+		case OUT_OF_RANGE:            return "Range Not Satisfiable";
+    case INSUFFICIENT_STORAGE:    return "Insufficient Storage";
+    case HEADER_TOO_LONG:         return "Request Header Fields Too Large";
 
-		case NOT_IMPLEMENTED: 	  return "Not Implemented";
+		case NOT_IMPLEMENTED:         return "Not Implemented";
 		case SERVER_ERROR: 
-		default:                  return "Internal server error";
+		default:                      return "Internal server error";
 	};
 }
 
