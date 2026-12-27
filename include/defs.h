@@ -4,7 +4,7 @@
 
 #define NAME                          "winwebs"
 #define CACHEFILE                     NAME".cache"
-#define CONFIGFILE                    NAME".conf"
+#define CONFIGFILE                    NAME".ini"
 
 #define inititial_pos_x               10
 #define inititial_pos_y               10
@@ -13,12 +13,25 @@
 #define WIN_HEIGHT                    480
 #define WIN_FONT                      "Consolas"
 
-#define WIN_BG_COLOR                  RGB(10, 10, 15)
+#define MAIN_WIN_BG_COLOR             RGB(24, 24, 28)
+#define WIN_BG_COLOR                  RGB(20, 20, 25)
 #define WIN_FG_COLOR                  RGB(238, 237, 240)
+#define BUTTON_PUSHED_COL             RGB(55, 55, 80)
+#define BUTTON_NORMAL_COL             RGB(38, 38, 44)
+#define BUTTON_BORDER_COL             RGB(70, 70, 78)
+#define BUTTON_TEXT_COL               RGB(230, 230, 238)
+#define IMMERSIVE_DARK_MODE           20
 
 #define WM_APP_MSG_LINE               (WM_APP + 1)
 #define WM_START_APP                  (WM_APP + 2)
 #define WM_APP_RUNTIME_ERROR          (WM_APP + 3)
+
+#define STOP_BTN                      "Stop"
+#define RESTART_BTN                   "Restart"
+#define OPEN_CFG_BTN                  "Open config"
+#define DOCUMENTATION_BTN             "Docs"
+#define EXIT_BTN                      "Exit"
+#define DOC_LINK                      "https://github.com/Alpinine99/windows-gui-c-webserver"
 
 #define APP_CACHE_MAGIC               0x2f33d
 #define APP_CACHE_VERSION             2

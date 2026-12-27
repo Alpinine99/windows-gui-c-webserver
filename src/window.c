@@ -5,6 +5,8 @@
 #include <app.h>
 #include <defs.h>
 #include <windows.h>
+#include <controls.h>
+#include <dwmapi.h>
 
 
 #define IDC_CONSOLE_OUTPUT 101
@@ -22,7 +24,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR args, int ncmdsho
   (void) hPrevInst;
 	// define window class
 	WNDCLASSW wc = {0};
-	wc.hbrBackground = (HBRUSH) COLOR_WINDOW;
+	wc.hbrBackground = CreateSolidBrush(MAIN_WIN_BG_COLOR);
 	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
 	wc.hInstance = hInst;
 	wc.lpszClassName = L"main-win-class";
@@ -84,27 +86,75 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 			HINSTANCE hInst = ((LPCREATESTRUCTA) lp)->hInstance;
 			hDarkBrush = CreateSolidBrush(WIN_BG_COLOR);
 			hMonoFont = CreateFontA(
-				-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, WIN_FONT);
+				-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+        OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+        FIXED_PITCH | FF_MODERN, WIN_FONT
+      );
+
+      // set dark mode
+      // -ldwmapi
+      BOOL dark = TRUE;
+      DwmSetWindowAttribute(hwnd, IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
 
 			// create multiline ro edit
-      int width = WIN_WIDTH, height = WIN_HEIGHT;
+      RECT rc;
+      GetClientRect(hwnd, &rc);
+      int width = rc.right - rc.left, height = rc.bottom - rc.top;
 			hConsoleEdit = CreateWindowExA(
-				WS_EX_CLIENTEDGE, "EDIT", "", WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
-				WIN_PADDING, WIN_PADDING, width-(WIN_PADDING*2)-60, height-(WIN_PADDING*2)-40, hwnd, (HMENU) IDC_CONSOLE_OUTPUT, hInst, NULL
+				WS_EX_CLIENTEDGE, "EDIT", "",
+        WS_CHILD | WS_VISIBLE | WS_VSCROLL | ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY,
+        WIN_PADDING, WIN_PADDING, width-(WIN_PADDING*2)-60, height-(WIN_PADDING*2)-40,
+        hwnd, (HMENU) IDC_CONSOLE_OUTPUT, hInst, NULL
 			);
+
+      // -luxtheme
+      SetWindowTheme(hConsoleEdit, L"DarkMode_Explorer", NULL);
 
 			// increase default text limit
 			SendMessageA(hConsoleEdit, EM_SETLIMITTEXT, 0, 0);
 			SendMessageA(hConsoleEdit, WM_SETFONT, (WPARAM) hMonoFont, TRUE);
+
+      configureControls(hwnd, hInst, width, height);
 			return 0;
 		}
 
 		case WM_SIZE: {
 			int w = LOWORD(lp), h = HIWORD(lp);
-			MoveWindow(hConsoleEdit, WIN_PADDING, WIN_PADDING, w-(WIN_PADDING*2), h-(WIN_PADDING*2), TRUE);
+			MoveWindow(hConsoleEdit, WIN_PADDING, WIN_PADDING, w-(WIN_PADDING*2), h-(WIN_PADDING*2)-BUTTON_HEIGHT-BUTTON_MARGIN, TRUE);
+      resizeControls(hwnd, w, h);
 			return 0;
 		}
 		
+    case WM_DRAWITEM: {
+      LPDRAWITEMSTRUCT dis = (LPDRAWITEMSTRUCT)lp;
+      if (dis->CtlType == ODT_BUTTON) {
+        BOOL pressed = (dis->itemState & ODS_SELECTED) != 0;
+        COLORREF bg     = pressed ? BUTTON_PUSHED_COL : BUTTON_NORMAL_COL;
+        COLORREF border = BUTTON_BORDER_COL;
+
+        HBRUSH hBrush = CreateSolidBrush(bg);
+        HPEN   hPen   = CreatePen(PS_SOLID, 1, border);
+        HGDIOBJ oldB  = SelectObject(dis->hDC, hBrush);
+        HGDIOBJ oldP  = SelectObject(dis->hDC, hPen);
+
+        RoundRect(dis->hDC, dis->rcItem.left, dis->rcItem.top,
+                  dis->rcItem.right, dis->rcItem.bottom, 6, 6);
+
+        SelectObject(dis->hDC, oldB);
+        SelectObject(dis->hDC, oldP);
+        DeleteObject(hBrush);
+        DeleteObject(hPen);
+
+        char text[64];
+        GetWindowTextA(dis->hwndItem, text, sizeof(text));
+        SetBkMode(dis->hDC, TRANSPARENT);
+        SetTextColor(dis->hDC, BUTTON_TEXT_COL);
+        DrawTextA(dis->hDC, text, -1, &dis->rcItem, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+        return TRUE;
+      }
+      break;
+    }
+
 		case WM_CTLCOLORSTATIC: {
 			HDC hdc = (HDC) wp;
 			HWND hCtrl = (HWND) lp;
@@ -119,11 +169,17 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 		case WM_START_APP: {
 			printConsole(hConsoleEdit, "App initializing ... \r\n");
-			if (startApp(hwnd, (void*)lp) != 0) {
-				exitError("Failed to launch application");
-			}			
+			if (startApp(hwnd, (void*)lp) != 0) 
+        printConsole(hConsoleEdit, "Launch failed, confirm your config and restart server\r\n");
 			return 0;
 		}
+
+    case WM_COMMAND: {
+      int trigger = LOWORD(wp);
+      if (trigger >= IDC_BUTTON_BASE)
+        controlCallback(hwnd, trigger);
+      return 0;
+    }
 
 		case WM_APP_RUNTIME_ERROR: {
 			char* text = (char*) lp;

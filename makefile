@@ -1,7 +1,8 @@
 CC := x86_64-w64-mingw32-gcc
 
+LIBS := -mwindows -lws2_32 -ldwmapi -luxtheme -lshell32
 CC_FLAGS := -Wall -Wextra -Iinclude
-LD_FLAGS := -mwindows -lws2_32 -fuse-ld=lld
+LD_FLAGS :=  -fuse-ld=lld $(LIBS)
 
 SOURCES := $(wildcard src/*.c)
 OBJECTS := $(SOURCES:src/%.c=build/%.o)

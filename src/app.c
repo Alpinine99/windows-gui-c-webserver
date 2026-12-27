@@ -23,7 +23,8 @@
 volatile LONG threadCount = 0;
 volatile LONG g_tmp_seq = 0;
 unsigned __stdcall App(void *arg);
-static volatile bool stopProcess = false;
+static volatile int stopProcess = 0;
+static SOCKET server = INVALID_SOCKET;
 
 int startApp(HWND hwnd, void *arg) {
 	config_t *config = (config_t*) malloc(sizeof(config_t));
@@ -135,6 +136,7 @@ int startApp(HWND hwnd, void *arg) {
 		tok = strtok(NULL, sep);
 	}
 
+  stopProcess = 0;
 	uintptr_t hThread = _beginthreadex(
 		NULL, 0, App, config, 0, NULL
 	);
@@ -144,6 +146,7 @@ int startApp(HWND hwnd, void *arg) {
 	} else {
 		// thread creation failed
 		snprintf(status, bufSize, "failed to start app thread, code=%d", (int) hThread);
+    stopProcess = -1;
     goto exit_err;
 	}
 	return 0;
@@ -156,29 +159,29 @@ exit_err:
 
 unsigned __stdcall App(void *arg) {
 	config_t *config = (config_t*) arg;
-	char* s = (char*) malloc(512);
-	snprintf(s, 511, 
-		"config = {\r\n"
-		"  .port=%d,\r\n"
-		"  .address=%s,\r\n"
-		"  .path=%s,\r\n"
-		"  .name=%s,\r\n"
-		"  .maxThreads=%ld,\r\n"
-		"  .timeout_s=%ld,\r\n"
-		"  .uploadRoutes=%s,\r\n"
-		"  .maxUploadSize=%zu,\r\n"
-		"  .errorPageTemplate=%s\r\n"
-		"}\r\n", config->port, config->address, config->path,
+	char errorBuf[128] = {0};
+	char logBuf[512] = {0};
+	snprintf(logBuf, sizeof(logBuf), 
+		"Loaded confurations: \r\n"
+    "---------- CONFIG ----------\r\n"
+    "  PORT=%d\r\n"
+    "  BIND_ADDRESS=%s\r\n"
+    "  WEB_ROOT=%s\r\n"
+    "  SERVER_NAME=%s\r\n"
+		"  MAXIMUM_THREAD_POLL=%ld\r\n"
+    "  SOCKET_TIMEOUT_SECONDS=%ld\r\n"
+    "  UPLOADS_PATH=%s\r\n"
+		"  MAXIMUM_UPLOAD_SIZE=%zu\r\n"
+    "  ERROR_PAGE_TEMPLATE=%s\r\n"
+		"----------------------------\r\n",
+    config->port, config->address, config->path,
 		config->serverName, config->maxThreads, config->timeout_s,
     config->uploadRoutes,	config->maxUploadSize, config->errorPageTemp
 	);
-	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)s);
+	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
 
 	// driver  initialization
 	WSADATA wsa;
-	SOCKET server = INVALID_SOCKET;
-	char errorBuf[128] = {0};
-	char logBuf[128] = {0};
 
 	if (WSAStartup(MAKEWORD(2, 2), &wsa) != 0) {
 		PostMessageA(config->hwnd, WM_APP_RUNTIME_ERROR, 0, (LPARAM)runtimeError("WSAStartup failed"));
@@ -220,7 +223,7 @@ unsigned __stdcall App(void *arg) {
 	struct sockaddr_in caddr = {0};
 	socklen_t len = sizeof(caddr);
   DWORD timeout_ms = config->timeout_s * 1000;
-	while (!stopProcess) {
+  while (stopProcess == 0) {
 		LONG count = InterlockedCompareExchange(&threadCount, 0, 0);
 		if (count > config->maxThreads) {
 			snprintf(logBuf, sizeof(logBuf)-1, "Thread poll limit reached");
@@ -286,19 +289,25 @@ unsigned __stdcall App(void *arg) {
 	
 	// clean exit
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo("exiting as per user command ..."));
-	closesocket(server);
+  if (server != INVALID_SOCKET) closesocket(server);
 	WSACleanup();
 	free(config);
+  stopProcess = -1;
 	return 0;
 
 cleanup_error:
 	PostMessageA(config->hwnd, WM_APP_RUNTIME_ERROR, 0, (LPARAM)runtimeError(errorBuf));
-	closesocket(server);
+  if (server != INVALID_SOCKET) closesocket(server);
 	WSACleanup();
 	free(config);
+  stopProcess = -1;
 	return 1;
 }
 
-void stopApp(void) {
-	stopProcess = true;
+int stopApp(void) {
+  if (stopProcess != 0 || server == INVALID_SOCKET) return 1;
+  closesocket(server);
+  stopProcess = 1;
+  while (stopProcess == 1) Sleep(10);
+  return 0;
 }

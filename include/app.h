@@ -5,4 +5,4 @@
 
 // app.c
 int startApp(HWND hwnd, void *arg);
-void stopApp(void);
+int stopApp(void);

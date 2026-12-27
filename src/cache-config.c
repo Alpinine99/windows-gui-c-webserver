@@ -15,7 +15,6 @@
 
 
 static int defaultConfig(config_t* cfg);
-static int appDir(char *appdir, size_t size);
 static int getRunningDir(char *out, size_t size);
 static int parseUploadSize(const char* s, uint64_t *out);
 int copyDir(const char *srcdir, const char *dstdir, BOOL failIfExists);
@@ -243,7 +242,7 @@ int unQuote(char** sp) {
 	return 0; 
 }
 
-static int appDir(char *appdir, size_t size) {
+int appDir(char *appdir, size_t size) {
   // get user home
   char homedir[MAX_PATH-60] = {0};
   if (FAILED(SHGetFolderPathA(NULL, CSIDL_PROFILE, NULL, SHGFP_TYPE_CURRENT, homedir))) {
