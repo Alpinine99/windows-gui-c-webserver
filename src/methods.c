@@ -154,6 +154,7 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
 		} else {
 			// handle valid ranges 10-20
 			if (parseU64(start_s, &start) != 0 || parseU64(stop_s, &end) != 0 || start >= fsize || start > end) code = OUT_OF_RANGE;
+      end++;
 			if (end > fsize) end = fsize;
 		}
 
@@ -166,7 +167,7 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
 
 		// generate header options
 		snprintf(options+strlen(options), sizeof(options)-strlen(options),
-			"Content-Range: bytes %zu-%zu/%zu\r\n", start, end, fsize
+			"Content-Range: bytes %zu-%zu/%zu\r\n", start, end - 1, fsize
 		);
 	}
 
@@ -363,7 +364,7 @@ http_resp_code_t httpPatPut(const worker_params_t* info, const req_header_t* hea
     // parse 'bytes 0-4/11'
     if (!strchr(header->contentRange, '-') ||
         !strchr(header->contentRange, '/') ||
-        strncmp(header->range, "bytes ", strlen("bytes ")) != 0) {
+        strncmp(header->contentRange, "bytes ", strlen("bytes ")) != 0) {
       status = "invalid Content-Range";
       code = BAD_REQUEST;
       goto __return_put;
@@ -375,7 +376,7 @@ http_resp_code_t httpPatPut(const worker_params_t* info, const req_header_t* hea
     char *endS = strtok_s(NULL, "/", &ctx);
     char *fsizeS = strtok_s(NULL, "/", &ctx);
     if (parseU64(startS, &start) != 0 || parseU64(endS, &end) != 0 ||
-        parseU64(fsizeS, &fsize) != 0 || end > fsize || start >= end) {
+        parseU64(fsizeS, &fsize) != 0 || end >= fsize || start >= end) {
       if (rangeS) free(rangeS);
       code = BAD_REQUEST;
       status = "invalid Content-Range";
@@ -541,7 +542,7 @@ http_resp_code_t readFile2Disk(SOCKET client, const req_header_t* header, const 
       free(chunk);
     }
     if (fflush(target) != 0 && !(code == CLIENT_ERROR || code == REQUEST_TIMEOUT)) code = SERVER_ERROR;
-  }
+  } else code = SERVER_ERROR;
   fclose(target);
   return code;
 }

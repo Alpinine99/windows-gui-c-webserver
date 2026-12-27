@@ -298,7 +298,7 @@ __reply_error:
     }
 
     if (reqBuf) free(reqBuf);
-    if (*reqheader) free(*reqheader);
+    if (*reqheader) freeHeader(*reqheader);
     return code;
   }
 
@@ -393,9 +393,18 @@ __reply_error:
 		tok = strtok_s(NULL, del, &ctx);
 	}
 
-	header->method = strdup(strtok_s(method_path_version, " ", &ctx));
-	header->path = strdup(strtok_s(NULL, " ", &ctx));
-	header->version = strdup(strtok_s(NULL, " ", &ctx));
+  char **opts[] = { &header->method, &header->path, &header->version };
+  tok = strtok_s(method_path_version, " ", &ctx);
+  for (int i=0; i<3 && tok; i++) {
+    *opts[i] = strdup(tok);
+    tok = strtok_s(NULL, " ", &ctx);
+  }
+
+  if (!header->method || !header->path ||	!header->version) {
+    free(method_path_version);
+    code = BAD_REQUEST;
+    goto __reply_error;
+  }
 	free(method_path_version);
   free(reqBuf);
 
