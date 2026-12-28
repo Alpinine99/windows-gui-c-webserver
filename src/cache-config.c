@@ -224,7 +224,7 @@ int loadConfig(config_t* config) {
 	return 0;
 
 invalid_config:
-  fclose(file);
+  if (file) fclose(file);
   PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error(status));
   return 1;
 }

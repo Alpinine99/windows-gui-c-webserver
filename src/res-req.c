@@ -146,6 +146,8 @@ char* decodeUri(const char* uri) {
 	char* decoded = (char*) malloc(strlen(uri) + 1);
 	size_t pos = 0;
 	for (int i=0; uri[i] != '\0'; i++) {
+    // skip query
+    if (uri[i] == '?') break;
 		if (uri[i] == '%') {
 			if (!isxdigit((unsigned char)uri[i+1]) ||
 					!isxdigit((unsigned char)uri[i+2])) {

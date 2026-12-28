@@ -157,6 +157,7 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
       end++;
 			if (end > fsize) end = fsize;
 		}
+    free(cont);
 
     if (start > end) {
       code = OK;
@@ -380,7 +381,7 @@ http_resp_code_t httpPatPut(const worker_params_t* info, const req_header_t* hea
     char *endS = strtok_s(NULL, "/", &ctx);
     char *fsizeS = strtok_s(NULL, "/", &ctx);
     if (parseU64(startS, &start) != 0 || parseU64(endS, &end) != 0 ||
-        parseU64(fsizeS, &fsize) != 0 || end >= fsize || start >= end) {
+        parseU64(fsizeS, &fsize) != 0 || end >= fsize || start > end) {
       if (rangeS) free(rangeS);
       code = BAD_REQUEST;
       status = "invalid Content-Range";
