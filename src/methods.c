@@ -153,22 +153,26 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
 			if (parseU64(start_s, &start) != 0 || start >= fsize) code = OUT_OF_RANGE;
 		} else {
 			// handle valid ranges 10-20
-			if (parseU64(start_s, &start) != 0 || parseU64(stop_s, &end) != 0 || start >= fsize || start > end) code = OUT_OF_RANGE;
+			if (parseU64(start_s, &start) != 0 || parseU64(stop_s, &end) != 0 || start >= fsize) code = OUT_OF_RANGE;
       end++;
 			if (end > fsize) end = fsize;
 		}
 
-		if (code != PARTIAL) {
+    if (start > end) {
+      code = OK;
+      start = 0;
+      end = fsize;
+    } else if (code != PARTIAL) {
 			// 416 error
 			code = OUT_OF_RANGE;
       snprintf(options, sizeof(options)-1, "Content-Range: bytes */%zu\r\n", fsize);
 			goto __return_get;
-		}
-
-		// generate header options
-		snprintf(options+strlen(options), sizeof(options)-strlen(options),
-			"Content-Range: bytes %zu-%zu/%zu\r\n", start, end - 1, fsize
-		);
+		} else {
+      // generate header options
+      snprintf(options+strlen(options), sizeof(options)-strlen(options),
+        "Content-Range: bytes %zu-%zu/%zu\r\n", start, end - 1, fsize
+      );
+    }
 	}
 
   const char *mime = getMime(fullpath);
