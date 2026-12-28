@@ -52,6 +52,10 @@ Settings are in `%USERPROFILE%\.winwebs\winwebs.ini`. Restart after editing.
 winwebs --port 8080 --bind 0.0.0.0 --dir "C:\site" --name "home"
 ```
 
+## Example image
+
+![ui](/images/ui-v1.1.0.png)
+
 ## Usage
 
 ```sh
