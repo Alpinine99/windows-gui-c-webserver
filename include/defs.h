@@ -6,8 +6,6 @@
 #define CACHEFILE                     NAME".cache"
 #define CONFIGFILE                    NAME".ini"
 
-#define inititial_pos_x               10
-#define inititial_pos_y               10
 #define WIN_PADDING                   5
 #define WIN_WIDTH                     720
 #define WIN_HEIGHT                    480
@@ -39,7 +37,7 @@
 
 // default configs
 #define DEFAULT_PORT                  6200
-#define DEFAULT_BIND_ADDRESS          "127.0.0.1"
+#define DEFAULT_BIND_ADDRESS          "0.0.0.0"
 #define DEFAULT_SERVER_NAME           "local-file-server"
 #define DEFAULT_SERVE_PATH            "www"
 #define DEFAULT_MAX_UPLOAD_SIZE       "50M"		// 10M, 10G, 10K

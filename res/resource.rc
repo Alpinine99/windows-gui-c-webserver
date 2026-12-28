@@ -1,0 +1,4 @@
+#define IDI_APP_ICON 101
+
+1 ICON "res/winwebs.ico"
+IDI_APP_ICON ICON "res/winwebs.ico"

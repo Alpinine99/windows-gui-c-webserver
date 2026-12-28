@@ -6,7 +6,7 @@
 #define MyAppVersion "1.1"
 #define MyAppPublisher "Alpinine99"
 #define MyAppURL "https://github.com/Alpinine99/windows-gui-c-webserver"
-#define MyAppExeName "winwebs.exe"
+#define MyAppExeName "winwebs_v1-1-0.exe"
 #define MyAppAssocName MyAppName + " File"
 #define MyAppAssocExt ".myp"
 #define MyAppAssocKey StringChange(MyAppAssocName, " ", "") + MyAppAssocExt

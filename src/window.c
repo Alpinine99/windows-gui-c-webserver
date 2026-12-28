@@ -10,7 +10,7 @@
 #include <windows.h>
 #include <dwmapi.h>
 
-
+#define IDI_APP_ICON  101
 #define IDC_CONSOLE_OUTPUT 101
 
 static HWND hConsoleEdit		= NULL;
@@ -25,24 +25,29 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR args, int ncmdshow) {
   (void) hPrevInst;
   (void) args;
-	// define window class
-	WNDCLASSW wc = {0};
-	wc.hbrBackground = CreateSolidBrush(MAIN_WIN_BG_COLOR);
-	wc.hCursor = LoadCursor(NULL, IDC_ARROW);
-	wc.hInstance = hInst;
-	wc.lpszClassName = L"main-win-class";
-	wc.lpfnWndProc = win_callback;
+  WNDCLASSEXA wc = {0};
+  wc.cbSize = sizeof(WNDCLASSEXA);
+  wc.lpfnWndProc = win_callback;
+  wc.hInstance = hInst;
+  wc.lpszClassName = "winwebs-window-class";
+  wc.hCursor = LoadCursor(NULL, IDC_ARROW);
+  wc.hbrBackground = CreateSolidBrush(MAIN_WIN_BG_COLOR);
 
-	// register window class
-	if (!RegisterClassW(&wc)) exitError("Could not register window class");
+  // load icon
+  wc.hIcon = (HICON) LoadImageA(
+    hInst, MAKEINTRESOURCEA(IDI_APP_ICON), IMAGE_ICON, 32, 32, LR_DEFAULTCOLOR
+  );
+  wc.hIconSm = (HICON) LoadImageA(
+    hInst, MAKEINTRESOURCEA(IDI_APP_ICON), IMAGE_ICON, 16, 16, LR_DEFAULTCOLOR
+  );
 
-	// load initial settings
-	int width = WIN_WIDTH, height = WIN_HEIGHT, pos_x = inititial_pos_x, pos_y = inititial_pos_y;
+  if (!RegisterClassExA(&wc)) exitError("Could not register window class");
 
-	HWND hwnd = CreateWindowW(
-		L"main-win-class", L""NAME, WS_OVERLAPPEDWINDOW | WS_VISIBLE,
-		 pos_x, pos_y, width, height, NULL, NULL, NULL, NULL
-	);
+  // CreateWindowExA(DWORD dwExStyle,LPCSTR lpClassName,LPCSTR lpWindowName,DWORD dwStyle,int X,int Y,int nWidth,int nHeight,HWND hWndParent,HMENU hMenu,HINSTANCE hInstance,LPVOID lpParam)
+  HWND hwnd = CreateWindowExA(
+    0, "winwebs-window-class", NAME, WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
+    CW_USEDEFAULT, CW_USEDEFAULT, WIN_WIDTH, WIN_HEIGHT, NULL, NULL, hInst, NULL
+  );
 
   // load initial settings
   AppCache cache;
@@ -232,5 +237,5 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 			return 0;
 		}
 	}
-	return DefWindowProcW(hwnd, msg, wp, lp);	
+	return DefWindowProcA(hwnd, msg, wp, lp);	
 }

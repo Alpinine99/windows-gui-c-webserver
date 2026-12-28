@@ -6,7 +6,7 @@ LD_FLAGS :=  -fuse-ld=lld $(LIBS)
 
 SOURCES := $(wildcard src/*.c)
 OBJECTS := $(SOURCES:src/%.c=build/%.o)
-TARGET	:= build/winwebs
+TARGET	:= build/winwebs_v1-1-0
 RESOURCES := build/resources.res
 
 NDEBUG := 1
