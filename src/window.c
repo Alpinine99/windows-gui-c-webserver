@@ -4,8 +4,10 @@
 #include <cache-config.h>
 #include <app.h>
 #include <defs.h>
-#include <windows.h>
+#include <formatter.h>
 #include <controls.h>
+
+#include <windows.h>
 #include <dwmapi.h>
 
 
@@ -168,9 +170,9 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 		}
 
 		case WM_START_APP: {
-			printConsole(hConsoleEdit, "App initializing ... \r\n");
+      PostMessageA(hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo("App initializing ... "));
 			if (startApp(hwnd, (void*)lp) != 0) 
-        printConsole(hConsoleEdit, "Launch failed, confirm your config and restart server\r\n");
+        PostMessageA(hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning("Launch failed !!!"));
 			return 0;
 		}
 

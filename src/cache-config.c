@@ -25,7 +25,7 @@ int loadConfig(config_t* config) {
   char status[512] = {0};
   char cfgpath[MAX_PATH] = {0};
   if (appDir(cfgpath, sizeof(cfgpath)-strlen(CONFIGFILE)-2) != 0) {
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error("failed to load default config"));
+		snprintf(status, sizeof(status), "failed to load default config");
     goto invalid_config;
   }
   snprintf(cfgpath+strlen(cfgpath), sizeof(cfgpath), "\\" CONFIGFILE);
@@ -314,8 +314,9 @@ int generateConfig(config_t* config) {
 		"# This point to a html file template for error messages\n"
 		"#   Should include " HTTP_CODE_PLACEHOLDER " and " HTTP_ERROR_PLACEHOLDER " place holders\n"
 		"#   Make sure it not in site root, else will be reachable\n"
-		KEY_ERROR_PAGE_TEMPLATE			"\"%s\"\n",
-    config->port, config->path, config->maxThreads, config->timeout_s, config->errorPageTemp
+		"%s" KEY_ERROR_PAGE_TEMPLATE			"\"%s\"\n",
+    config->port, config->path, config->maxThreads, config->timeout_s,
+    config->errorPageTemp ? "" : "# ", config->errorPageTemp ? config->errorPageTemp : "C:\\path\\to\\error\\template.html"
 	);
 
 	fwrite(conf, 1, strlen(conf), file);

@@ -31,10 +31,7 @@ int startApp(HWND hwnd, void *arg) {
 	if (!config) return 1;
 	config->hwnd = hwnd;
 
-	if (loadConfig(config) != 0) {
-		PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)error("failed to load config file, check and restart"));
-		return 1;
-	}
+	if (loadConfig(config) != 0) return 1;
 
 	char *arguments = (char*) arg;
 #if NDEBUG != 1
@@ -176,7 +173,7 @@ unsigned __stdcall App(void *arg) {
 		"----------------------------\r\n",
     config->port, config->address, config->path,
 		config->serverName, config->maxThreads, config->timeout_s,
-    config->uploadRoutes,	config->maxUploadSize, config->errorPageTemp
+    config->uploadRoutes,	config->maxUploadSize, config->errorPageTemp ? config->errorPageTemp : "-"
 	);
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
 
