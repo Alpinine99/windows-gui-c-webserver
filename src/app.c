@@ -26,58 +26,44 @@ unsigned __stdcall App(void *arg);
 static volatile int stopProcess = 0;
 static SOCKET server = INVALID_SOCKET;
 
-int startApp(HWND hwnd, void *arg) {
+int startApp(HWND hwnd) {
 	config_t *config = (config_t*) malloc(sizeof(config_t));
 	if (!config) return 1;
 	config->hwnd = hwnd;
 
 	if (loadConfig(config) != 0) return 1;
 
-	char *arguments = (char*) arg;
-#if NDEBUG != 1
-  if (arguments && strlen(arguments) > 0) {
-    size_t len = strlen(arguments) + 32;
-    char *text = (char*) malloc(len + 1);
-    snprintf(text, len, DEBUG_TAG "arguments=%s\r\n", arguments);
-    PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)text);
-  }
-#endif
-
 	// interpret arguments
   char status[256] = {0};
   size_t bufSize = sizeof(status)-1;
-	const char* sep = " ";
-	char* tok = arguments ? strtok(arguments, sep) : NULL;
-	while (tok) {
-		if (strncmp(tok, FLAG_HELP, strlen(FLAG_HELP)) == 0) {
+  for (int i=1; i<__argc; i++) {
+    char *tok = __argv[i];
+		if (strcmp(tok, FLAG_HELP) == 0) {
 			// help command
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)helpPage());
 			return 0;
-		} else if (strncmp(tok, FLAG_PORT, strlen(FLAG_PORT)) == 0) {
+		} else if (strcmp(tok, FLAG_PORT) == 0) {
 			// get port
-			char* port = strtok(NULL, sep);
+			char* port = __argv[++i];
 			if (!port) {
 				sprintf(status, FLAG_PORT ":- No port specified");
         goto exit_err;
 			}
-			if (parseU64(port, (uint64_t*) &config->port) != 0 || config->port <= 0 || config->port >= 65535) {
+      uint64_t p = 0;
+			if (parseU64(port, &p) != 0 || p < 1 || p > 65535) {
 				snprintf(status, bufSize, FLAG_PORT ":- invalid port: '%d', port must be an integer in the range 1-65535", config->port);
         goto exit_err;
 			}
+      config->port = (unsigned short) p;
 			snprintf(status, bufSize, "PORT=%d", config->port);
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
-		} else if (strncmp(tok, FLAG_BIND, strlen(FLAG_BIND)) == 0) {
+		} else if (strcmp(tok, FLAG_BIND) == 0) {
 			// bind address
-			char* addr = strtok(NULL, sep);
+			char* addr = __argv[++i];
 			if (!addr) {
 			  sprintf(status, FLAG_BIND ":- No bind address specified");
         goto exit_err;
 			}
-      if (unQuote(&addr) != 0) {
-				snprintf(status, bufSize, FLAG_PATH ":- unterminated quote: '%s'", addr);
-        goto exit_err;
-      }
-
 			if (strncmp(addr, "127.0.0.1", strlen("127.0.0.1")) == 0 ||
           strncmp(addr, "localhost", strlen("localhost")) == 0) config->address = "127.0.0.1";
 			else if (strncmp(addr, "0.0.0.0", strlen("0.0.0.0")) == 0) config->address = "0.0.0.0";
@@ -89,16 +75,11 @@ int startApp(HWND hwnd, void *arg) {
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else if (strncmp(tok, FLAG_PATH, strlen(FLAG_PATH)) == 0) {
 			// handle path
-			char* path = strtok(NULL, sep);
+			char* path = __argv[++i];
 			if (!path) {
 				sprintf(status, FLAG_PATH ":- No path specified");
         goto exit_err;
 			}
-      if (unQuote(&path) != 0) {
-				snprintf(status, bufSize, FLAG_PATH ":- unterminated quote: '%s'", path);
-        goto exit_err;
-      }
-
 			struct _stat64 st;
 			if (_stat64(path, &st) != 0 || !(st.st_mode & _S_IFDIR)) {
 				snprintf(status, bufSize, FLAG_PATH ":- invalid directory specified: '%s', use . for current directory", path);
@@ -109,16 +90,11 @@ int startApp(HWND hwnd, void *arg) {
 			PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)configSuccessful(status));
 		} else if (strncmp(tok, FLAG_NAME, strlen(FLAG_NAME)) == 0) {
 			// handle server name
-			char *serverName = strtok(NULL, sep);
+			char *serverName = __argv[++i];
 			if (!serverName) {
 				sprintf(status, FLAG_NAME ":- No name specified");
         goto exit_err;
 			}
-      if (unQuote(&serverName) != 0) {
-				snprintf(status, bufSize, FLAG_PATH ":- unterminated quote: '%s'", serverName);
-        goto exit_err;
-      }
-
 			if (strlen(serverName) > MAX_SERVER_NAME_LEN) {
 				snprintf(status, bufSize, FLAG_NAME ":- invalid server name: %s, len <= %d", serverName, MAX_SERVER_NAME_LEN);
         goto exit_err;
@@ -130,9 +106,8 @@ int startApp(HWND hwnd, void *arg) {
 			snprintf(status, bufSize, "%s:- unknown flag", tok);
       goto exit_err;
 		}
-		tok = strtok(NULL, sep);
 	}
-
+ 
   stopProcess = 0;
 	uintptr_t hThread = _beginthreadex(
 		NULL, 0, App, config, 0, NULL
@@ -284,7 +259,12 @@ unsigned __stdcall App(void *arg) {
 	}
 	
 	// clean exit
-	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo("exiting as per user command ..."));
+  if (InterlockedCompareExchange(&threadCount, 0, 0) > 0) {
+    PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning("Waiting for workers to exit ..."));
+    while (InterlockedCompareExchange(&threadCount, 0, 0) > 0) Sleep(10);
+  }
+
+  PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning("Exiting server ..."));
   if (server != INVALID_SOCKET) closesocket(server);
 	WSACleanup();
 	free(config);

@@ -4,5 +4,5 @@
 #include <windows.h>
 
 // app.c
-int startApp(HWND hwnd, void *arg);
+int startApp(HWND hwnd);
 int stopApp(void);

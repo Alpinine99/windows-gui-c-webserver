@@ -24,6 +24,7 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp);
 
 int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR args, int ncmdshow) {
   (void) hPrevInst;
+  (void) args;
 	// define window class
 	WNDCLASSW wc = {0};
 	wc.hbrBackground = CreateSolidBrush(MAIN_WIN_BG_COLOR);
@@ -55,7 +56,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrevInst, LPSTR args, int ncmdsho
   UpdateWindow(hwnd);
 
 	// start the app with passed arguments
-	PostMessageA(hwnd, WM_START_APP, 0, (LPARAM)args);
+	PostMessageA(hwnd, WM_START_APP, 0, 0);
 
 	MSG msg;
 	BOOL ret;
@@ -171,7 +172,7 @@ LRESULT CALLBACK win_callback(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 		case WM_START_APP: {
       PostMessageA(hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo("App initializing ... "));
-			if (startApp(hwnd, (void*)lp) != 0) 
+			if (startApp(hwnd) != 0) 
         PostMessageA(hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning("Launch failed !!!"));
 			return 0;
 		}

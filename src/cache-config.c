@@ -63,12 +63,14 @@ int loadConfig(config_t* config) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- No port specified", lineNo);
         goto invalid_config;
 			}
-			if (parseU64(port, (uint64_t*) &config->port) != 0 || config->port <= 0 || config->port >= 65535) {
+      uint64_t p = 0;
+			if (parseU64(port, &p) != 0 || p < 1 || p > 65535) {
 				snprintf(status, sizeof(status)-1, CONFIGFILE "[%d]:- invalid port: '%d', port must be an integer in the range 1-65535"
           , lineNo, config->port
         );
         goto invalid_config;
 			}
+      config->port = (unsigned short) p;
 		} else if (strncmp(line, KEY_BIND_ADDRESS, strlen(KEY_BIND_ADDRESS)) == 0) {
 			char* addr = line + strlen(KEY_BIND_ADDRESS);
 			if (!addr || strlen(addr) == 0) {
