@@ -155,7 +155,7 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
 		} else {
 			// handle valid ranges 10-20
       uint64_t last = 0;
-			if (parseU64(start_s, &start) != 0 || parseU64(stop_s, &end) != 0 || start > last) ignore = 1;
+			if (parseU64(start_s, &start) != 0 || parseU64(stop_s, &last) != 0 || start > last) ignore = 1;
       else if (start >= fsize) code = OUT_OF_RANGE;
       else end = (last >= fsize) ? fsize : last + 1;
 		}

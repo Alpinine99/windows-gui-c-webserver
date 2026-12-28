@@ -190,7 +190,7 @@ unsigned __stdcall App(void *arg) {
 		goto cleanup_error;
 	}
 
-  snprintf(url, sizeof(url)-1, "http://%s:%d", config->address, config->port);
+  snprintf(url, sizeof(url)-1, "http://127.0.0.1:%d", config->port);
 	snprintf(logBuf, sizeof(logBuf)-1, "Server running on %s", url);
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
 
@@ -270,7 +270,8 @@ unsigned __stdcall App(void *arg) {
   PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning("Exiting server ..."));
   if (server != INVALID_SOCKET) closesocket(server);
 	WSACleanup();
-	free(config);
+  if (InterlockedCompareExchange(&threadCount, 0, 0) == 0) // make sure no worker is holding the config
+    free(config);
   stopProcess = -1;
 	return 0;
 
