@@ -1,58 +1,19 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Winwebs</title>
-	<link type="text/css" rel="stylesheet" href="/static/styles.css"/>
-	<link rel="icon" type="image/svg+xml" href="/favicon.svg">
-	<link rel="icon" href="/favicon.ico" sizes="any">
-	<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Winwebs</title>
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>
 <body>
-  <header>
-    <h1>Winwebs default page</h1>
-    <p>This is a page server by a clean vanilla Winwebs.</p>
-  </header>
-
-  <main>
-    <section class="about">
-      <h2>About</h2>
-      <p>
-      This is a custom webserver written in c for hosting static files across your LAN. You can visit the
-      <a href="https://github.com/Alpinine99/windows-gui-c-webserver/tree/main">Github</a>
-      for more infomation on how it works and the source code. Error pages can also be customized via a
-      template, check default config. It support most http methods. Namelly:
-      <ul>
-        <li>GET</li>
-        <li>HEAD</li>
-        <li>OPTIONS</li>
-        <li>PUT</li>
-        <li>DELETE</li>
-        <li>PATCH</li>
-      </ul>
-      <strong>Url query is not supported same to POST.</strong>
-      </p>
-    </section>
-
-    <section class="features">
-      <div class="support">
-        <h2>Partial content serving 206 | 416 | 200</h2>
-        <p>Allows browsers to seek for media files</p>
-      </div>
-      <div class="support">
-        <h2>Allows browser caching 304 | 200</h2>
-        <p>Allows browser to cache content and only serve on changes</p>
-      </div>
-    </section>
-
-    <section class="examples">
-      <h2>Example pages</h2>
-      <ul>
-        <li><a href="/share">Upload files to /uploads</a></li>
-      </ul>
-    </section>
-  </main>
+<header><nav><a href="/">Docs</a><a href="/try/">Try the methods</a><a href="/share/">Upload files</a><a href="https://github.com/Alpinine99/windows-gui-c-webserver">GitHub</a></nav></header>
+<main>
+<h1>Winwebs</h1><p>A small Windows web server written in C, with a GUI, for sharing static files on your computer or local network.</p><h2>Get started</h2><p>Run Winwebs, then press <b>Visit Site</b>. On first run it creates these in your user folder:</p><div class="scroll"><table><tr><th>Path</th><th>Purpose</th></tr><tr><td><code>%USERPROFILE%\.winwebs\winwebs.ini</code></td><td>Settings</td></tr><tr><td><code>%USERPROFILE%\.winwebs\www</code></td><td>Web root. A folder URL serves its <code>index.html</code></td></tr></table></div><h2>Window buttons</h2><div class="scroll"><table><tr><th>Button</th><th>Does</th></tr><tr><td>Visit Site</td><td>Opens the running site</td></tr><tr><td>Stop</td><td>Stops the server</td></tr><tr><td>Restart</td><td>Reloads settings and starts again</td></tr><tr><td>Open Config</td><td>Opens winwebs.ini</td></tr><tr><td>Github</td><td>Opens the project page</td></tr><tr><td>Exit</td><td>Closes the app</td></tr></table></div><h2>Settings</h2><p>Use <code>KEY=VALUE</code> lines, then restart.</p><div class="scroll"><table><tr><th>Key</th><th>Default</th><th>Meaning</th></tr><tr><td>PORT</td><td>6200</td><td>1 to 65535</td></tr><tr><td>BIND</td><td>127.0.0.1</td><td>Use 0.0.0.0 to allow your local network</td></tr><tr><td>PATH</td><td>...\.winwebs\www</td><td>Web root</td></tr><tr><td>NAME</td><td>local-file-server</td><td>Server header, up to 30 characters</td></tr><tr><td>UPLOAD_ROUTES</td><td>/uploads,/media</td><td>Top-level folders that accept changes</td></tr><tr><td>MAX_UPLOAD_SIZE</td><td>50M</td><td>Limit per upload (K, M, G)</td></tr><tr><td>MAX_THREADS</td><td>4</td><td>Concurrent workers</td></tr><tr><td>KEEP_ALIVE</td><td>5</td><td>Seconds before a stalled read times out</td></tr><tr><td>ERROR_PAGE_TEMPLATE</td><td>www\error.html</td><td>Uses ${code} and ${error}</td></tr></table></div><h2>Command line</h2><pre>winwebs --port 8080 --bind 0.0.0.0 --dir "C:\My Site" --name "home"</pre><p><code>--help</code> prints usage. Flags override the settings file.</p><h2>Methods</h2><div class="scroll"><table><tr><th>Method</th><th>Where</th><th>Success</th></tr><tr><td>GET, HEAD</td><td>Any file</td><td>200, 206 or 304</td></tr><tr><td>OPTIONS</td><td>Files and upload folders</td><td>204</td></tr><tr><td>PUT</td><td>Upload folders</td><td>201 new, 204 replaced</td></tr><tr><td>PATCH</td><td>Upload folders</td><td>204</td></tr><tr><td>DELETE</td><td>Upload folders</td><td>204</td></tr></table></div><p>POST is not supported. Query strings are ignored.</p><h2>Examples</h2><pre>curl -T notes.txt http://127.0.0.1:6200/uploads/notes.txt
+curl -r 0-49 http://127.0.0.1:6200/uploads/notes.txt
+curl -X PATCH -H "Content-Type: application/octet-stream" -H "Content-Range: bytes 0-4/SIZE" --data-binary "HELLO" http://127.0.0.1:6200/uploads/notes.txt
+curl -X DELETE http://127.0.0.1:6200/uploads/notes.txt</pre><p>Replace SIZE with the file’s current size in bytes.</p><h2>Caching and ranges</h2><p>Files carry <code>ETag</code> and <code>Last-Modified</code>, so unchanged files return 304. <code>Range: bytes=</code> serves part of a file (206); a range outside the file returns 416.</p><h2>Error codes</h2><div class="scroll"><table><tr><th>Code</th><th>Usual cause</th></tr><tr><td>400</td><td>Bad path, filename or header</td></tr><tr><td>405</td><td>Change attempted outside an upload folder</td></tr><tr><td>409</td><td>Missing parent folder, or target is a folder</td></tr><tr><td>411 / 413</td><td>No length, or upload too large</td></tr><tr><td>412</td><td>If-None-Match condition failed</td></tr><tr><td>415</td><td>PATCH without application/octet-stream</td></tr><tr><td>431</td><td>Request headers too large</td></tr></table></div><h2>Network safety</h2><p>There is no password. With <code>BIND=0.0.0.0</code>, anyone who can reach the port can read the site and change files in upload folders. Use it only on a network you trust.</p>
+</main>
 </body>
 </html>
-

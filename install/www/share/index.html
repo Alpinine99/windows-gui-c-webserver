@@ -1,21 +1,16 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Upload files</title>
-	<link type="text/css" rel="stylesheet" href="/share/styles.css"/>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Upload files</title>
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>
 <body>
-  <h1>Upload files</h1>
-
-  <div id="dropzone" role="button" tabindex="0">
-    Drop files here, or click to choose
-  </div>
-
-  <input id="fileInput" type="file" multiple hidden>
-  <div id="status" aria-live="polite"></div>
-
-	<script src="/share/script.js"></script>
+<header><nav><a href="/">Docs</a><a href="/try/">Try the methods</a><a href="/share/">Upload files</a><a href="https://github.com/Alpinine99/windows-gui-c-webserver">GitHub</a></nav></header>
+<main>
+<h1>Upload files</h1><p>Files are saved to /uploads. A file with the same name is replaced.</p><div id="dropzone" role="button" tabindex="0">Drop files here, or click to choose</div><input id="fileInput" type="file" multiple hidden><div id="status" aria-live="polite"></div><script src="/share/script.js"></script>
+</main>
 </body>
 </html>

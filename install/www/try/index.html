@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Try the methods</title>
+<link rel="stylesheet" href="/static/styles.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<header><nav><a href="/">Docs</a><a href="/try/">Try the methods</a><a href="/share/">Upload files</a><a href="https://github.com/Alpinine99/windows-gui-c-webserver">GitHub</a></nav></header>
+<main>
+<h1>Try the methods</h1><p>Each button sends a real request to this server. Start with PUT.</p><label for="path">File (inside an upload folder)</label><input id="path" value="/uploads/demo.txt"><label for="body">Text to send</label><textarea id="body" rows="3">Hello from Winwebs</textarea><div><button data-m="PUT">PUT file</button><button data-m="GET">GET file</button><button data-m="HEAD">HEAD</button><button data-m="RANGE">GET bytes 0-4</button><button data-m="PATCH">PATCH start</button><button data-m="OPTIONS">OPTIONS</button><button data-m="DELETE">DELETE file</button></div><p>PATCH overwrites the start of the file with your text. The text must not be longer than the file.</p><pre id="out" aria-live="polite">The response appears here.</pre><script src="/try/script.js"></script>
+</main>
+</body>
+</html>

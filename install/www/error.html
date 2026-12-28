@@ -1,17 +1,16 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${error}</title>
-  <link href="/static/error-page.css" rel="stylesheet" type="text/css"/>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${error}</title>
+<link rel="stylesheet" href="/static/styles.css">
 </head>
 <body>
-  <main class="card">
-    <p class="code">${code}</p>
-    <h1>${error}</h1>
-    <p>Sorry, we couldn’t find the page you’re looking for.</p>
-    <a href="/">Go back home</a>
-  </main>
+<main>
+<h1>${code}: ${error}</h1>
+<p>The server couldn’t complete this request.</p>
+<a href="/">Go to the docs</a>
+</main>
 </body>
 </html>
