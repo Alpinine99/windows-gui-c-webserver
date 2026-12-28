@@ -525,7 +525,7 @@ http_resp_code_t readFile2Disk(SOCKET client, const req_header_t* header, const 
 
   if (header->partialDataLen == 0 || fwrite(header->partialData, 1, header->partialDataLen, target) == (size_t) header->partialDataLen) {
     ssize_t n;
-    uint64_t written = header->partialDataLen, chunkSize = 1024 * 32; // use 32kb
+    uint64_t written = header->partialDataLen, chunkSize = SHARE_CHUNK_SIZE; // use 32kb
     char* chunk = (char*) malloc(chunkSize);
     if (!chunk) code = SERVER_ERROR;
     else {
@@ -557,7 +557,7 @@ http_resp_code_t writeFile2Socket(SOCKET client, const char* header, const char*
 		code = SERVER_ERROR;
 	} else {
 		// 32 kb chunk on heap, thread only get 1mb of stack
-		uint64_t sent = 0, range = end - start, chunkSize = 1024 * 32;
+		uint64_t sent = 0, range = end - start, chunkSize = SHARE_CHUNK_SIZE;
 		char* chunk = (char*) malloc(chunkSize);
 		if (!chunk) {
 			code = SERVER_ERROR;

@@ -42,7 +42,7 @@
 #define DEFAULT_BIND_ADDRESS          "127.0.0.1"
 #define DEFAULT_SERVER_NAME           "local-file-server"
 #define DEFAULT_SERVE_PATH            "www"
-#define DEFAULT_MAX_UPLOAD_SIZE       "10M"		// 10M, 10G, 10K
+#define DEFAULT_MAX_UPLOAD_SIZE       "50M"		// 10M, 10G, 10K
 #define DEFAULT_UPLOAD_ROUTES         "/uploads,/media" // comma separated relative to DEFAULT_SERVE_PATH
 #define DEFAULT_ERROR_PAGE_TEMPLATE   DEFAULT_SERVE_PATH"\\error.html"
 #define DEFAULT_MAX_THREADS           4
@@ -51,6 +51,7 @@
 #define MAX_SERVER_NAME_LEN           30
 #define MAX_THREAD_COUNT              1000
 #define MAX_HEADER_LEN                1024
+#define SHARE_CHUNK_SIZE              1024 * 32
 
 // config keys
 #define KEY_PORT                      "PORT="
