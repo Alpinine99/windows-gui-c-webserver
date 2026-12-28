@@ -141,35 +141,32 @@ http_resp_code_t httpHeadOptGet(const worker_params_t* info, const req_header_t*
 		} else
 			stop_s = strtok_s(cont, "-", &ctx);
 
+    int ignore = 0;
 		if (!start_s) {
 			// handle partial from the end -100
-			uint64_t range;
-			end = fsize;
-			if (parseU64(stop_s, &range) != 0 || fsize == 0 || range == 0) code = OUT_OF_RANGE;
-			else start = (range >= fsize) ? 0 : fsize - range;
+			uint64_t n;
+			if (parseU64(stop_s, &n) != 0) ignore = 1;
+			else if (n == 0 || fsize == 0) code = OUT_OF_RANGE;
+      else start = (n >= fsize) ? 0 : fsize - n;
 		} else if (!stop_s) {
 			// handle partial from the start 100-
-			end = fsize;
-			if (parseU64(start_s, &start) != 0 || start >= fsize) code = OUT_OF_RANGE;
+			if (parseU64(start_s, &start) != 0) ignore = 1;
+      else if (start >= fsize) code = OUT_OF_RANGE;
 		} else {
 			// handle valid ranges 10-20
-			if (parseU64(start_s, &start) != 0 || parseU64(stop_s, &end) != 0 || start >= fsize) code = OUT_OF_RANGE;
-      end++;
-			if (end > fsize) end = fsize;
+      uint64_t last = 0;
+			if (parseU64(start_s, &start) != 0 || parseU64(stop_s, &end) != 0 || start > last) ignore = 1;
+      else if (start >= fsize) code = OUT_OF_RANGE;
+      else end = (last >= fsize) ? fsize : last + 1;
 		}
     free(cont);
 
-    if (start > end) {
-      code = OK;
-      start = 0;
-      end = fsize;
-    } else if (code != PARTIAL) {
-			// 416 error
-			code = OUT_OF_RANGE;
+    if (ignore) { // ignore invalid headers
+      code = OK; start = 0; end = fsize;
+    } else if (code != PARTIAL) { // 416 error
       snprintf(options, sizeof(options)-1, "Content-Range: bytes */%zu\r\n", fsize);
 			goto __return_get;
-		} else {
-      // generate header options
+		} else {  // generate header options
       snprintf(options+strlen(options), sizeof(options)-strlen(options),
         "Content-Range: bytes %zu-%zu/%zu\r\n", start, end - 1, fsize
       );

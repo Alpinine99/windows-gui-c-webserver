@@ -259,10 +259,10 @@ unsigned __stdcall App(void *arg) {
 	}
 	
 	// clean exit
-  if (InterlockedCompareExchange(&threadCount, 0, 0) > 0) {
-    PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning("Waiting for workers to exit ..."));
-    while (InterlockedCompareExchange(&threadCount, 0, 0) > 0) Sleep(10);
-  }
+  // if (InterlockedCompareExchange(&threadCount, 0, 0) > 0) {
+  //   PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning("Waiting for workers to exit ..."));
+  //   while (InterlockedCompareExchange(&threadCount, 0, 0) > 0) Sleep(10);
+  // }
 
   PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning("Exiting server ..."));
   if (server != INVALID_SOCKET) closesocket(server);
