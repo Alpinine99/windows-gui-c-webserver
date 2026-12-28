@@ -12,7 +12,7 @@
 
 
 static const char* buttons[] = {
-  STOP_BTN, RESTART_BTN, OPEN_CFG_BTN, DOCUMENTATION_BTN, EXIT_BTN
+  OPEN_PAGE_BTN, STOP_BTN, RESTART_BTN, OPEN_CFG_BTN, DOCUMENTATION_BTN, EXIT_BTN
 };
 
 
@@ -54,9 +54,16 @@ void controlCallback(HWND hwnd, int trigger) {
     goto log_command;
   }
   const char* button = buttons[index];
-  snprintf(status, sizeof(status), "Button pressed: %s", button);
+  // snprintf(status, sizeof(status), "Button pressed: %s", button);
 
-  if (strcmp(button, EXIT_BTN) == 0) {
+  if (strcmp(button, OPEN_PAGE_BTN) == 0) {
+    char url[16 + 15];
+    if (getUrl(url, sizeof(url)-1) == 0) {
+      HINSTANCE rc = ShellExecuteA(hwnd, "open", url, NULL, NULL, SW_SHOWNORMAL);
+      if ((INT_PTR) rc <= 32) snprintf(status, sizeof(status), "failed to open browser, visit: %s", url);
+      else snprintf(status, sizeof(status), "Opening page ...");
+    } else snprintf(status, sizeof(status), "Server not running !!!");
+  } else if (strcmp(button, EXIT_BTN) == 0) {
     snprintf(status, sizeof(status), "Confirm Exit ...");
     PostMessageA(hwnd, WM_CLOSE, 0, 0);
   } else if (strcmp(button, DOCUMENTATION_BTN) == 0) {
@@ -81,7 +88,7 @@ void controlCallback(HWND hwnd, int trigger) {
     else snprintf(status, sizeof(status), "Opening configuration file ...");
   } else if (strcmp(button, RESTART_BTN) == 0) {
     stopApp();
-    if (startApp(hwnd, NULL) != 0) snprintf(status, sizeof(status), "Failed to restart, confirm config then restart");
+    if (startApp(hwnd) != 0) snprintf(status, sizeof(status), "Failed to restart, confirm config then restart");
     else snprintf(status, sizeof(status), "Server restarted");
   } else if (strcmp(button, STOP_BTN) == 0) {
     if (stopApp() != 0) snprintf(status, sizeof(status), "Server not running");

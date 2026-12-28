@@ -25,6 +25,7 @@ volatile LONG g_tmp_seq = 0;
 unsigned __stdcall App(void *arg);
 static volatile int stopProcess = 0;
 static SOCKET server = INVALID_SOCKET;
+static char url[INET_ADDRSTRLEN + 15];
 
 int startApp(HWND hwnd) {
 	config_t *config = (config_t*) malloc(sizeof(config_t));
@@ -189,7 +190,8 @@ unsigned __stdcall App(void *arg) {
 		goto cleanup_error;
 	}
 
-	snprintf(logBuf, sizeof(logBuf)-1, "Server running on http://%s:%d", config->address, config->port);
+  snprintf(url, sizeof(url)-1, "http://%s:%d", config->address, config->port);
+	snprintf(logBuf, sizeof(logBuf)-1, "Server running on %s", url);
 	PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logInfo(logBuf));
 
 	struct sockaddr_in caddr = {0};
@@ -264,6 +266,7 @@ unsigned __stdcall App(void *arg) {
   //   while (InterlockedCompareExchange(&threadCount, 0, 0) > 0) Sleep(10);
   // }
 
+  url[0] = '\0';
   PostMessageA(config->hwnd, WM_APP_MSG_LINE, 0, (LPARAM)logWarning("Exiting server ..."));
   if (server != INVALID_SOCKET) closesocket(server);
 	WSACleanup();
@@ -285,5 +288,14 @@ int stopApp(void) {
   closesocket(server);
   stopProcess = 1;
   while (stopProcess == 1) Sleep(10);
+  return 0;
+}
+
+int getUrl(char *out, size_t size) {
+  if (!out ||
+      strlen(url) == 0 ||
+      stopProcess != 0) return 1;
+
+  snprintf(out, size, "%s", url);
   return 0;
 }

@@ -28,9 +28,10 @@
 
 #define STOP_BTN                      "Stop"
 #define RESTART_BTN                   "Restart"
-#define OPEN_CFG_BTN                  "Open config"
-#define DOCUMENTATION_BTN             "Docs"
+#define OPEN_CFG_BTN                  "Open Config"
+#define DOCUMENTATION_BTN             "Github"
 #define EXIT_BTN                      "Exit"
+#define OPEN_PAGE_BTN                 "Visit Site"
 #define DOC_LINK                      "https://github.com/Alpinine99/windows-gui-c-webserver"
 
 #define APP_CACHE_MAGIC               0x2f33d
